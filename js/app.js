@@ -449,32 +449,45 @@
   }
 
   function renderQuickFoodList(query) {
-    const q = (query || '').trim().toLowerCase();
+    const rawQ = (query || '').trim();
+    const norm = NS.ProductSearch && NS.ProductSearch.normalizeSearchText
+      ? NS.ProductSearch.normalizeSearchText
+      : (s) => String(s || '').toLowerCase();
+    const nq = norm(rawQ);
     const brand = state.brandFilter || 'すべて';
 
     let pool = NS.FOOD_DB;
     if (brand !== 'すべて') {
+      const nb = norm(brand);
       pool = pool.filter(
         (f) =>
           f.brand === brand ||
-          (f.aliases || []).some((a) => a.toLowerCase().includes(brand.toLowerCase())) ||
-          f.name.toLowerCase().includes(brand.toLowerCase())
+          (f.aliases || []).some((a) => norm(a).includes(nb)) ||
+          norm(f.name).includes(nb)
       );
     }
 
-    const filtered = q
+    const filtered = nq
       ? pool.filter(
           (f) =>
-            f.name.toLowerCase().includes(q) ||
-            (f.brand || '').toLowerCase().includes(q) ||
-            f.category.toLowerCase().includes(q) ||
-            (f.aliases || []).some((a) => a.toLowerCase().includes(q))
+            norm(f.name).includes(nq) ||
+            norm(f.brand || '').includes(nq) ||
+            norm(f.category).includes(nq) ||
+            (f.aliases || []).some((a) => norm(a).includes(nq))
         )
       : pool.slice(0, 18);
 
     const listEl = $('quickFoodList');
     if (filtered.length === 0) {
-      listEl.innerHTML = `<div style="grid-column:span 2; font-size:0.82rem; color:var(--text-secondary); padding:10px;">内蔵DBに一致する商品がありません。上の <strong>「🌐 ネット検索」</strong> ボタンでオンライン市販品データベースを検索するか、バーコード読み取りをお試しください！</div>`;
+      listEl.innerHTML = `
+        <div class="empty-search-box">
+          <p>「<strong>${escapeHtml(rawQ)}</strong>」は内蔵リストにありませんでした。</p>
+          <div class="empty-search-actions">
+            <button type="button" class="btn btn-accent btn-sm" id="btnInlineOnlineSearch">🌐 ネット・AIで「${escapeHtml(rawQ)}」を検索</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="btnInlineManualEntry">📝 この名前で直接入力</button>
+          </div>
+        </div>
+      `;
       return;
     }
 
@@ -491,24 +504,37 @@
       .join('');
   }
 
-  function renderOnlineFoodResults(items, query) {
+  function renderOnlineFoodResults(items, query, hasAiKey) {
     const box = $('onlineResultsBox');
     const listEl = $('onlineFoodList');
     state.onlineResults = items || [];
 
-    $('onlineResultsTitle').textContent = `🌐 「${query}」のオンライン市販品検索結果（${state.onlineResults.length}件）`;
+    $('onlineResultsTitle').textContent = `🌐 「${query}」の検索結果（${state.onlineResults.length}件）`;
     box.classList.remove('hidden');
 
     if (state.onlineResults.length === 0) {
-      listEl.innerHTML = `<div style="font-size:0.8rem; color:var(--text-secondary); padding:6px;">該当する栄養データ付き商品が見つかりませんでした。別の表記（例：「ランチパック」「カップヌードル」など）やバーコード検索をお試しください。</div>`;
+      listEl.innerHTML = `
+        <div style="font-size:0.8rem; color:var(--text-secondary); padding:6px; line-height:1.6;">
+          オンライン市販品データベースに該当商品が見つかりませんでした。<br>
+          ${
+            hasAiKey
+              ? '商品名を少し変えて再検索するか、下のボタンから直接入力できます。'
+              : '💡 右上の <strong>「デモモード (AI設定)」</strong> に無料の Gemini API キーを入れると、コンビニ新作やマイナーな市販パンも AI で検索できるようになります！'
+          }
+          <div style="margin-top:8px;">
+            <button type="button" class="btn btn-secondary btn-sm" data-quick-manual="${escapeHtml(query)}">📝 「${escapeHtml(query)}」を直接入力で記録</button>
+          </div>
+        </div>
+      `;
       return;
     }
 
     listEl.innerHTML = state.onlineResults
       .map((item, idx) => {
+        const isAi = item.source === 'gemini-product';
         const thumb = item.image
           ? `<img class="online-food-thumb" src="${item.image}" alt="" loading="lazy" />`
-          : `<div class="online-food-thumb-fallback">🛒</div>`;
+          : `<div class="online-food-thumb-fallback">${isAi ? '✨' : '🛒'}</div>`;
         return `
           <button type="button" class="online-food-item" data-online-idx="${idx}">
             ${thumb}
@@ -946,12 +972,22 @@
         showToast('検索したい商品名やコンビニ名を入力してください（例：ヤマザキ、ファミチキ）', 'error');
         return;
       }
+      const settings = NS.Storage.getSettings();
+      const hasAiKey = Boolean(settings.geminiApiKey && settings.geminiApiKey.trim());
       const btn = $('btnOnlineProductSearch');
       btn.disabled = true;
       btn.textContent = '検索中...';
       try {
-        const items = await NS.ProductSearch.searchOnlineProducts(query);
-        renderOnlineFoodResults(items, query);
+        const tasks = [NS.ProductSearch.searchOnlineProducts(query).catch(() => [])];
+        if (hasAiKey) {
+          tasks.push(NS.AIService.searchCommercialProducts(query, settings).catch(() => []));
+        }
+        const results = await Promise.all(tasks);
+        const offItems = results[0] || [];
+        const aiItems = results[1] || [];
+        // AI候補を先頭に、Open Food Facts候補を続けて表示
+        const merged = [...aiItems, ...offItems];
+        renderOnlineFoodResults(merged, query, hasAiKey);
       } catch (err) {
         showToast(err.message || 'オンライン検索に失敗しました', 'error');
       } finally {
@@ -966,6 +1002,11 @@
     });
 
     $('onlineFoodList').addEventListener('click', (e) => {
+      const manualBtn = e.target.closest('[data-quick-manual]');
+      if (manualBtn) {
+        openDraft({ name: manualBtn.dataset.quickManual, kcal: 0, p: 0, f: 0, c: 0, fiber: 0, mode: 'manual' });
+        return;
+      }
       const btn = e.target.closest('[data-online-idx]');
       if (!btn) return;
       const item = state.onlineResults[Number(btn.dataset.onlineIdx)];
@@ -978,8 +1019,8 @@
           f: item.f,
           c: item.c,
           fiber: item.fiber || 0,
-          comment: `🌐 オンライン市販品DB：${item.basisNote}`,
-          mode: 'openfoodfacts'
+          comment: item.basisNote,
+          mode: item.source === 'gemini-product' ? 'gemini' : 'openfoodfacts'
         },
         { barcode: item.code || null }
       );
@@ -1095,6 +1136,14 @@
     });
 
     $('quickFoodList').addEventListener('click', (e) => {
+      if (e.target.closest('#btnInlineOnlineSearch')) {
+        triggerOnlineProductSearch();
+        return;
+      }
+      if (e.target.closest('#btnInlineManualEntry')) {
+        openDraft({ name: $('foodSearchInput').value.trim(), kcal: 0, p: 0, f: 0, c: 0, fiber: 0, mode: 'manual' });
+        return;
+      }
       const itemBtn = e.target.closest('[data-food-id]');
       if (!itemBtn) return;
       const food = NS.FOOD_DB.find((f) => f.id === itemBtn.dataset.foodId);

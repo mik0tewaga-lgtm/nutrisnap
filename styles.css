@@ -998,6 +998,28 @@ html, body {
   min-width: 0;
 }
 
+.empty-search-box {
+  grid-column: span 2;
+  background: var(--surface-subtle);
+  border: 1px dashed var(--border-strong);
+  border-radius: 12px;
+  padding: 14px;
+  text-align: center;
+}
+
+.empty-search-box p {
+  margin: 0 0 10px;
+  font-size: 0.84rem;
+  color: var(--text-secondary);
+}
+
+.empty-search-actions {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
 .divider-top {
   margin-top: 16px;
   padding-top: 14px;

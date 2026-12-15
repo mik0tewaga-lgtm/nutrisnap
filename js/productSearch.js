@@ -18,7 +18,10 @@ window.NutriSnap = window.NutriSnap || {};
     '4903110012016': { name: 'ヤマザキ ロイヤルブレッド（6枚切・1枚）', brand: '山崎製パン', unit: '1枚', kcal: 163, p: 5.5, f: 2.8, c: 28.9, fiber: 1.3 },
     '4901330573492': { name: 'カルビー じゃがりこ サラダ（57g）', brand: 'カルビー', unit: '1カップ', kcal: 284, p: 4.1, f: 13.7, c: 36.0, fiber: 2.5 },
     '4902102072618': { name: 'コカ・コーラ 綾鷹（525ml）', brand: 'コカ・コーラ', unit: '1本', kcal: 0, p: 0.0, f: 0.0, c: 0.0, fiber: 0.0 },
-    '4901085614723': { name: '伊藤園 お〜いお茶 緑茶（600ml）', brand: '伊藤園', unit: '1本', kcal: 0, p: 0.0, f: 0.0, c: 0.0, fiber: 0.0 }
+    '4901085614723': { name: '伊藤園 お〜いお茶 緑茶（600ml）', brand: '伊藤園', unit: '1本', kcal: 0, p: 0.0, f: 0.0, c: 0.0, fiber: 0.0 },
+    '4901001000357': { name: '味の素 冷凍ギョーザ（12個・1袋）', brand: '味の素冷凍食品', unit: '12個(1袋)', kcal: 420, p: 18.0, f: 16.8, c: 48.0, fiber: 3.0 },
+    '4902130347702': { name: 'ニチレイ 本格炒め炒飯（1/2袋 225g）', brand: 'ニチレイフーズ', unit: '1/2袋(225g)', kcal: 475, p: 11.7, f: 16.4, c: 69.8, fiber: 1.8 },
+    '4901001269921': { name: '味の素 ザ★チャーハン（1/2袋 300g）', brand: '味の素冷凍食品', unit: '1/2袋(300g)', kcal: 536, p: 12.0, f: 16.0, c: 86.0, fiber: 2.1 }
   };
 
   function parseQuantityGrams(str) {
@@ -133,35 +136,49 @@ window.NutriSnap = window.NutriSnap || {};
   }
 
   /**
-   * オンライン市販品検索（Open Food Facts 日本DB優先）
+   * 検索用の文字列正規化（ひらがな→カタカナ、全角英数→半角、小文字化、記号/空白除去）
+   */
+  function normalizeSearchText(str) {
+    return String(str || '')
+      .normalize('NFKC')
+      .toLowerCase()
+      .replace(/[\u3041-\u3096]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) + 0x60))
+      .replace(/[・\-\s　（）()]/g, '');
+  }
+
+  /**
+   * オンライン市販品検索（Open Food Facts 日本DB -> 世界DBフォールバック）
    */
   async function searchOnlineProducts(query) {
     const q = (query || '').trim();
     if (!q) return [];
 
     const fields = 'code,product_name,product_name_ja,generic_name_ja,brands,serving_size,serving_quantity,quantity,image_front_small_url,nutriments';
-    const url = `https://jp.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(q)}&search_simple=1&action=process&json=1&page_size=15&fields=${fields}`;
+    const urls = [
+      `https://jp.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(q)}&search_simple=1&action=process&json=1&page_size=15&fields=${fields}`,
+      `https://world.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(q)}&search_simple=1&action=process&json=1&page_size=15&fields=${fields}`
+    ];
 
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 9000);
-
-    try {
-      const res = await fetch(url, { signal: controller.signal });
-      clearTimeout(timer);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json();
-      const rawList = Array.isArray(data.products) ? data.products : [];
-
-      const normalized = rawList
-        .map(normalizeOffProduct)
-        .filter((p) => p && p.hasNutrition)
-        .slice(0, 10);
-
-      return normalized;
-    } catch (err) {
-      clearTimeout(timer);
-      throw new Error(err.name === 'AbortError' ? 'オンライン検索がタイムアウトしました' : 'オンライン市販品データベースに接続できませんでした');
+    for (const url of urls) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 9000);
+      try {
+        const res = await fetch(url, { signal: controller.signal });
+        clearTimeout(timer);
+        if (!res.ok) continue;
+        const data = await res.json();
+        const rawList = Array.isArray(data.products) ? data.products : [];
+        const normalized = rawList
+          .map(normalizeOffProduct)
+          .filter((p) => p && p.hasNutrition)
+          .slice(0, 10);
+        if (normalized.length > 0) return normalized;
+      } catch (_) {
+        clearTimeout(timer);
+      }
     }
+
+    return [];
   }
 
   /**
@@ -241,6 +258,7 @@ window.NutriSnap = window.NutriSnap || {};
 
   NS.ProductSearch = {
     KNOWN_JP_BARCODES,
+    normalizeSearchText,
     searchOnlineProducts,
     lookupBarcode
   };
