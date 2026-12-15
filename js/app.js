@@ -15,6 +15,18 @@
     currentPhotoDataUrl: null,
     currentPhotoFileName: '',
     draftBase: null,
+    draftBaseName: '',
+    draftMult: 1,
+    ramenCustom: {
+      noodle: 'normal',
+      soup: 'full',
+      toppings: [],
+      jiro: { grams: 300, yasai: 'normal', abura: 'normal', garlic: 'none', buta: 'normal' }
+    },
+    riceCustom: {
+      size: 'normal',
+      adds: []
+    },
     draftItems: [],
     draftSource: 'manual',
     draftComment: '',
@@ -475,6 +487,8 @@
             norm(f.category).includes(nq) ||
             (f.aliases || []).some((a) => norm(a).includes(nq))
         )
+      : brand !== 'すべて'
+      ? pool.slice(0, 80)
       : pool.slice(0, 18);
 
     const listEl = $('quickFoodList');
@@ -492,7 +506,7 @@
     }
 
     listEl.innerHTML = filtered
-      .slice(0, 24)
+      .slice(0, 80)
       .map(
         (f) => `
       <button type="button" class="quick-food-item" data-food-id="${f.id}">
@@ -579,6 +593,253 @@
       .join('');
   }
 
+  // ラーメン専用カスタム調整の栄養差分マスター
+  const RAMEN_NOODLE_DELTAS = {
+    less: { label: '麺少なめ', kcal: -110, p: -3.5, f: -0.5, c: -23.0, fiber: -0.8 },
+    normal: { label: '', kcal: 0, p: 0, f: 0, c: 0, fiber: 0 },
+    medium: { label: '中盛', kcal: 170, p: 5.5, f: 0.8, c: 35.0, fiber: 1.2 },
+    large: { label: '大盛', kcal: 340, p: 11.0, f: 1.6, c: 70.0, fiber: 2.4 }
+  };
+
+  const RAMEN_SOUP_DELTAS = {
+    full: { label: '', kcal: 0, p: 0, f: 0, c: 0 },
+    half: { label: 'スープ半分残し', kcal: -180, p: -3.0, f: -15.0, c: -5.0 },
+    mostly: { label: 'スープほぼ残し', kcal: -300, p: -5.0, f: -25.0, c: -8.0 }
+  };
+
+  const RAMEN_TOPPING_DELTAS = {
+    ajitama: { label: '味玉', kcal: 82, p: 6.5, f: 5.3, c: 1.8, fiber: 0 },
+    chashu: { label: 'チャーシュー増し', kcal: 165, p: 10.5, f: 13.0, c: 1.2, fiber: 0 },
+    nori: { label: 'のり5枚', kcal: 28, p: 6.0, f: 0.5, c: 6.5, fiber: 5.4 },
+    spinach: { label: 'ほうれん草', kcal: 12, p: 1.3, f: 0.2, c: 1.8, fiber: 1.4 },
+    seabura: { label: '背脂マシ', kcal: 215, p: 1.5, f: 23.0, c: 0, fiber: 0 },
+    kaedama: { label: '替玉', kcal: 225, p: 7.5, f: 1.0, c: 46.0, fiber: 1.5 },
+    halfrice: { label: '半ライス', kcal: 156, p: 2.5, f: 0.3, c: 37.1, fiber: 0.3 }
+  };
+
+  // 二郎系コール差分マスター
+  const JIRO_YASAI_DELTAS = {
+    less: { label: 'ヤサイ少なめ', kcal: -30, p: -2.0, f: -0.2, c: -4.5, fiber: -2.2 },
+    normal: { label: '', kcal: 0, p: 0, f: 0, c: 0, fiber: 0 },
+    mashi: { label: 'ヤサイマシ', kcal: 55, p: 3.8, f: 0.4, c: 9.5, fiber: 4.5 },
+    mashimashi: { label: 'ヤサイマシマシ', kcal: 110, p: 7.5, f: 0.8, c: 19.0, fiber: 9.0 }
+  };
+
+  const JIRO_ABURA_DELTAS = {
+    less: { label: 'アブラ少なめ', kcal: -140, p: -1.0, f: -15.0, c: 0, fiber: 0 },
+    normal: { label: '', kcal: 0, p: 0, f: 0, c: 0, fiber: 0 },
+    mashi: { label: 'アブラマシ', kcal: 215, p: 1.5, f: 23.0, c: 0, fiber: 0 },
+    mashimashi: { label: 'アブラマシマシ', kcal: 430, p: 3.0, f: 46.0, c: 0, fiber: 0 }
+  };
+
+  const JIRO_GARLIC_DELTAS = {
+    none: { label: '', kcal: 0, p: 0, f: 0, c: 0, fiber: 0 },
+    normal: { label: 'ニンニク', kcal: 15, p: 0.6, f: 0.1, c: 3.0, fiber: 0.6 },
+    mashi: { label: 'ニンニクマシ', kcal: 30, p: 1.2, f: 0.2, c: 6.0, fiber: 1.2 },
+    mashimashi: { label: 'ニンニクマシマシ', kcal: 55, p: 2.2, f: 0.3, c: 11.0, fiber: 2.2 }
+  };
+
+  const JIRO_BUTA_DELTAS = {
+    minus1: { label: '豚1枚', kcal: -180, p: -14.0, f: -13.5, c: -1.0, fiber: 0 },
+    normal: { label: '', kcal: 0, p: 0, f: 0, c: 0, fiber: 0 },
+    plus1: { label: '豚＋1枚', kcal: 180, p: 14.0, f: 13.5, c: 1.0, fiber: 0 },
+    plus2: { label: '豚マシ(+2枚)', kcal: 360, p: 28.0, f: 27.0, c: 2.0, fiber: 0 }
+  };
+
+  // ごはん・丼・カレー・定食専用カスタム調整マスター
+  const RICE_SIZE_DELTAS = {
+    small: { label: 'ごはん小盛', kcal: -78, p: -1.3, f: -0.2, c: -18.5, fiber: -0.2 },
+    normal: { label: '', kcal: 0, p: 0, f: 0, c: 0, fiber: 0 },
+    large: { label: 'ごはん大盛', kcal: 109, p: 1.8, f: 0.2, c: 26.0, fiber: 0.2 },
+    xlarge: { label: 'ごはん特盛', kcal: 234, p: 3.8, f: 0.5, c: 55.7, fiber: 0.5 }
+  };
+
+  const RICE_ADD_DELTAS = {
+    egg: { label: '生卵・温玉', kcal: 76, p: 6.4, f: 5.2, c: 0.2, fiber: 0 },
+    cheese: { label: 'チーズ', kcal: 85, p: 5.5, f: 6.8, c: 0.5, fiber: 0 },
+    miso: { label: '味噌汁', kcal: 54, p: 3.6, f: 1.6, c: 6.2, fiber: 1.4 },
+    salad: { label: 'ミニサラダ', kcal: 68, p: 1.8, f: 4.0, c: 6.5, fiber: 2.6 },
+    natto: { label: '納豆', kcal: 102, p: 8.3, f: 4.8, c: 7.4, fiber: 3.4 }
+  };
+
+  function isRiceBowlOrSetMeal(name) {
+    if (!name) return false;
+    if (/冷凍|ワントレー|ガッツリ飯|よくばり|パックごはん|レトルト|おにぎり|おむすび/.test(name)) return false;
+    return /白ごはん|玄米ごはん|牛丼|親子丼|かつ丼|海鮮丼|鉄火丼|天丼|うな丼|うな重|チャーシュー丼|カレーライス|ハヤシライス|オムライス|定食|卵かけごはん|納豆ごはん/.test(name);
+  }
+
+  function resetRiceCustomUi() {
+    state.riceCustom = { size: 'normal', adds: [] };
+    document.querySelectorAll('[data-rice-size]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.riceSize === 'normal');
+    });
+    document.querySelectorAll('[data-rice-add]').forEach((b) => {
+      b.classList.remove('active');
+    });
+  }
+
+  function isJiroMealName(name) {
+    return /二郎|インスパイア|小ラーメン|ミニ・麺半分/.test(name || '');
+  }
+
+  function isRamenMealName(name, brand) {
+    if (brand === 'ラーメン') {
+      // 替玉・トッピング単品・チャーハン単体は除外し、麺本体のみ対象
+      return !/替玉|和え玉|トッピング|大盛り追加|チャーハン|チャーシュー丼/.test(name || '');
+    }
+    return /ラーメン|らーめん|中華そば|つけ麺|つけめん|まぜそば|油そば|タンメン|担々麺|ちゃんぽん|肉そば|煮干しそば|二郎|家系|山岡家|一蘭|天下一品|一風堂|来来亭|魁力屋|蒙古タンメン|北極/.test(name || '') &&
+      !/替玉|和え玉|トッピング|大盛り追加|チャーハン|チャーシュー丼/.test(name || '');
+  }
+
+  function resetRamenCustomUi() {
+    state.ramenCustom = {
+      noodle: 'normal',
+      soup: 'full',
+      toppings: [],
+      jiro: { grams: 300, yasai: 'normal', abura: 'normal', garlic: 'none', buta: 'normal' }
+    };
+    document.querySelectorAll('[data-ramen-noodle]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.ramenNoodle === 'normal');
+    });
+    document.querySelectorAll('[data-ramen-soup]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.ramenSoup === 'full');
+    });
+    document.querySelectorAll('[data-ramen-top]').forEach((b) => {
+      b.classList.remove('active');
+    });
+    document.querySelectorAll('[data-jiro-grams]').forEach((b) => {
+      b.classList.toggle('active', Number(b.dataset.jiroGrams) === 300);
+    });
+    document.querySelectorAll('[data-jiro-yasai]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.jiroYasai === 'normal');
+    });
+    document.querySelectorAll('[data-jiro-abura]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.jiroAbura === 'normal');
+    });
+    document.querySelectorAll('[data-jiro-garlic]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.jiroGarlic === 'none');
+    });
+    document.querySelectorAll('[data-jiro-buta]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.jiroButa === 'normal');
+    });
+  }
+
+  function applyDraftCalculations() {
+    if (!state.draftBase) return;
+    const mult = state.draftMult || 1;
+    let kcal = state.draftBase.kcal * mult;
+    let p = state.draftBase.p * mult;
+    let f = state.draftBase.f * mult;
+    let c = state.draftBase.c * mult;
+    let fiber = state.draftBase.fiber * mult;
+
+    const tags = [];
+    const rc = state.ramenCustom;
+    if (rc) {
+      const nd = RAMEN_NOODLE_DELTAS[rc.noodle] || RAMEN_NOODLE_DELTAS.normal;
+      kcal += nd.kcal;
+      p += nd.p;
+      f += nd.f;
+      c += nd.c;
+      fiber += nd.fiber;
+      if (nd.label) tags.push(nd.label);
+
+      const sp = RAMEN_SOUP_DELTAS[rc.soup] || RAMEN_SOUP_DELTAS.full;
+      if (sp.kcal < 0) {
+        // 元の数値に対して不自然にマイナスにならないよう安全上限を設定
+        const maxKcalCut = Math.round(state.draftBase.kcal * 0.42);
+        const maxFatCut = Math.round(state.draftBase.f * 0.65 * 10) / 10;
+        const actualKcalCut = Math.min(Math.abs(sp.kcal), maxKcalCut);
+        const actualFatCut = Math.min(Math.abs(sp.f), maxFatCut);
+        kcal -= actualKcalCut;
+        f -= actualFatCut;
+        p -= Math.min(Math.abs(sp.p), p * 0.25);
+        c -= Math.min(Math.abs(sp.c), c * 0.15);
+        tags.push(sp.label);
+      }
+
+      // 二郎系麺量(150g〜500g) & コール反映
+      if (rc.jiro) {
+        const gDiffSteps = ((Number(rc.jiro.grams) || 300) - 300) / 50;
+        if (gDiffSteps !== 0) {
+          kcal += gDiffSteps * 165;
+          p += gDiffSteps * 5.5;
+          f += gDiffSteps * 0.8;
+          c += gDiffSteps * 34.0;
+          fiber += gDiffSteps * 1.2;
+          tags.push(`麺${rc.jiro.grams}g`);
+        }
+
+        const jDeltas = [
+          JIRO_YASAI_DELTAS[rc.jiro.yasai],
+          JIRO_ABURA_DELTAS[rc.jiro.abura],
+          JIRO_GARLIC_DELTAS[rc.jiro.garlic],
+          JIRO_BUTA_DELTAS[rc.jiro.buta]
+        ];
+        jDeltas.forEach((d) => {
+          if (!d) return;
+          kcal += d.kcal;
+          p += d.p;
+          f += d.f;
+          c += d.c;
+          fiber += d.fiber;
+          if (d.label) tags.push(d.label);
+        });
+      }
+
+      (rc.toppings || []).forEach((key) => {
+        const tp = RAMEN_TOPPING_DELTAS[key];
+        if (!tp) return;
+        kcal += tp.kcal;
+        p += tp.p;
+        f += tp.f;
+        c += tp.c;
+        fiber += tp.fiber;
+        tags.push(tp.label);
+      });
+    }
+
+    // ごはん・丼・定食カスタム反映
+    const riceC = state.riceCustom;
+    if (riceC) {
+      const rs = RICE_SIZE_DELTAS[riceC.size] || RICE_SIZE_DELTAS.normal;
+      kcal += rs.kcal;
+      p += rs.p;
+      f += rs.f;
+      c += rs.c;
+      fiber += rs.fiber;
+      if (rs.label) tags.push(rs.label);
+
+      (riceC.adds || []).forEach((key) => {
+        const ad = RICE_ADD_DELTAS[key];
+        if (!ad) return;
+        kcal += ad.kcal;
+        p += ad.p;
+        f += ad.f;
+        c += ad.c;
+        fiber += ad.fiber;
+        tags.push(ad.label);
+      });
+    }
+
+    $('draftKcal').value = Math.max(0, Math.round(kcal));
+    $('draftP').value = Math.max(0, Math.round(p * 10) / 10);
+    $('draftF').value = Math.max(0, Math.round(f * 10) / 10);
+    $('draftC').value = Math.max(0, Math.round(c * 10) / 10);
+    $('draftFiber').value = Math.max(0, Math.round(fiber * 10) / 10);
+
+    if (state.draftBaseName) {
+      if (tags.length > 0) {
+        const cleanBase = state.draftBaseName
+          .replace(/（[^）]*基準[^）]*）/g, '')
+          .trim();
+        $('draftName').value = `${cleanBase} [${tags.join('・')}]`;
+      } else {
+        $('draftName').value = state.draftBaseName;
+      }
+    }
+  }
+
   // =========================================================
   // ドラフト（確認・微調整フォーム）制御
   // =========================================================
@@ -588,6 +849,8 @@
     state.draftSource = data.mode || o.source || 'manual';
     state.draftItems = data.items || [];
     state.draftComment = data.comment || '';
+    state.draftMult = 1;
+    state.draftBaseName = data.name || '';
     state.draftBase = {
       kcal: Number(data.kcal) || 0,
       p: Number(data.p) || 0,
@@ -605,10 +868,27 @@
     $('draftC').value = Math.round(state.draftBase.c * 10) / 10;
     $('draftFiber').value = Math.round(state.draftBase.fiber * 10) / 10;
 
-    // 倍率ボタンリセット
+    // 倍率ボタン & ラーメン/ごはんカスタムUIリセット
     document.querySelectorAll('.portion-btn').forEach((b) => {
       b.classList.toggle('active', b.dataset.mult === '1');
     });
+    resetRamenCustomUi();
+    resetRiceCustomUi();
+    const showRamenCustom = !state.editingMealId && isRamenMealName(data.name, o.brand || data.brand);
+    const ramenBox = $('ramenCustomBox');
+    if (ramenBox) ramenBox.classList.toggle('hidden', !showRamenCustom);
+
+    const showJiroCall = showRamenCustom && isJiroMealName(data.name);
+    const jiroBox = $('jiroCallBox');
+    if (jiroBox) jiroBox.classList.toggle('hidden', !showJiroCall);
+    const noodleGroup = $('ramenNoodleGroup');
+    if (noodleGroup) noodleGroup.classList.toggle('hidden', showJiroCall);
+    const seaburaBtn = $('btnTopSeabura');
+    if (seaburaBtn) seaburaBtn.classList.toggle('hidden', showJiroCall);
+
+    const showRiceCustom = !state.editingMealId && !showRamenCustom && isRiceBowlOrSetMeal(data.name);
+    const riceBox = $('riceCustomBox');
+    if (riceBox) riceBox.classList.toggle('hidden', !showRiceCustom);
 
     // バッジ & タイトル
     const badgeMap = {
@@ -1148,17 +1428,20 @@
       if (!itemBtn) return;
       const food = NS.FOOD_DB.find((f) => f.id === itemBtn.dataset.foodId);
       if (!food) return;
-      openDraft({
-        name: food.name,
-        kcal: food.kcal,
-        p: food.p,
-        f: food.f,
-        c: food.c,
-        fiber: food.fiber || 0,
-        items: [{ name: `${food.name} (${food.unit})`, kcal: food.kcal, p: food.p, f: food.f, c: food.c, fiber: food.fiber || 0 }],
-        comment: `${food.category}の標準値（${food.unit}）をセットしました。食べた量に合わせて調整できます。`,
-        mode: 'local-db'
-      });
+      openDraft(
+        {
+          name: food.name,
+          kcal: food.kcal,
+          p: food.p,
+          f: food.f,
+          c: food.c,
+          fiber: food.fiber || 0,
+          items: [{ name: `${food.name} (${food.unit})`, kcal: food.kcal, p: food.p, f: food.f, c: food.c, fiber: food.fiber || 0 }],
+          comment: `${food.category}の標準値（${food.unit}）をセットしました。食べた量に合わせて調整できます。`,
+          mode: 'local-db'
+        },
+        { brand: food.brand }
+      );
     });
 
     // お気に入りチップクリック
@@ -1183,15 +1466,109 @@
     $('portionBtns').addEventListener('click', (e) => {
       const btn = e.target.closest('.portion-btn');
       if (!btn || !state.draftBase) return;
-      const mult = parseFloat(btn.dataset.mult) || 1;
+      state.draftMult = parseFloat(btn.dataset.mult) || 1;
       document.querySelectorAll('.portion-btn').forEach((b) => b.classList.remove('active'));
       btn.classList.add('active');
+      applyDraftCalculations();
+    });
 
-      $('draftKcal').value = Math.round(state.draftBase.kcal * mult);
-      $('draftP').value = Math.round(state.draftBase.p * mult * 10) / 10;
-      $('draftF').value = Math.round(state.draftBase.f * mult * 10) / 10;
-      $('draftC').value = Math.round(state.draftBase.c * mult * 10) / 10;
-      $('draftFiber').value = Math.round(state.draftBase.fiber * mult * 10) / 10;
+    // ラーメン専用カスタム調整（麺の量・スープ残し・トッピング）
+    $('ramenCustomBox').addEventListener('click', (e) => {
+      const noodleBtn = e.target.closest('[data-ramen-noodle]');
+      if (noodleBtn) {
+        state.ramenCustom.noodle = noodleBtn.dataset.ramenNoodle;
+        document.querySelectorAll('[data-ramen-noodle]').forEach((b) => b.classList.remove('active'));
+        noodleBtn.classList.add('active');
+        applyDraftCalculations();
+        return;
+      }
+
+      const soupBtn = e.target.closest('[data-ramen-soup]');
+      if (soupBtn) {
+        state.ramenCustom.soup = soupBtn.dataset.ramenSoup;
+        document.querySelectorAll('[data-ramen-soup]').forEach((b) => b.classList.remove('active'));
+        soupBtn.classList.add('active');
+        applyDraftCalculations();
+        return;
+      }
+
+      const topBtn = e.target.closest('[data-ramen-top]');
+      if (topBtn) {
+        const key = topBtn.dataset.ramenTop;
+        const idx = state.ramenCustom.toppings.indexOf(key);
+        if (idx >= 0) {
+          state.ramenCustom.toppings.splice(idx, 1);
+          topBtn.classList.remove('active');
+        } else {
+          state.ramenCustom.toppings.push(key);
+          topBtn.classList.add('active');
+        }
+        applyDraftCalculations();
+        return;
+      }
+
+      const jiroGramsBtn = e.target.closest('[data-jiro-grams]');
+      if (jiroGramsBtn) {
+        state.ramenCustom.jiro.grams = Number(jiroGramsBtn.dataset.jiroGrams) || 300;
+        document.querySelectorAll('[data-jiro-grams]').forEach((b) => b.classList.remove('active'));
+        jiroGramsBtn.classList.add('active');
+        applyDraftCalculations();
+        return;
+      }
+
+      // 二郎系コール選択
+      const jiroMap = [
+        { attr: 'jiroYasai', sel: '[data-jiro-yasai]', key: 'yasai' },
+        { attr: 'jiroAbura', sel: '[data-jiro-abura]', key: 'abura' },
+        { attr: 'jiroGarlic', sel: '[data-jiro-garlic]', key: 'garlic' },
+        { attr: 'jiroButa', sel: '[data-jiro-buta]', key: 'buta' }
+      ];
+      for (const jm of jiroMap) {
+        const jBtn = e.target.closest(jm.sel);
+        if (jBtn) {
+          state.ramenCustom.jiro[jm.key] = jBtn.dataset[jm.attr];
+          document.querySelectorAll(jm.sel).forEach((b) => b.classList.remove('active'));
+          jBtn.classList.add('active');
+          applyDraftCalculations();
+          return;
+        }
+      }
+    });
+
+    $('btnResetRamenCustom').addEventListener('click', () => {
+      resetRamenCustomUi();
+      applyDraftCalculations();
+    });
+
+    // ごはん・丼・定食カスタム調整
+    $('riceCustomBox').addEventListener('click', (e) => {
+      const sizeBtn = e.target.closest('[data-rice-size]');
+      if (sizeBtn) {
+        state.riceCustom.size = sizeBtn.dataset.riceSize;
+        document.querySelectorAll('[data-rice-size]').forEach((b) => b.classList.remove('active'));
+        sizeBtn.classList.add('active');
+        applyDraftCalculations();
+        return;
+      }
+
+      const addBtn = e.target.closest('[data-rice-add]');
+      if (addBtn) {
+        const key = addBtn.dataset.riceAdd;
+        const idx = state.riceCustom.adds.indexOf(key);
+        if (idx >= 0) {
+          state.riceCustom.adds.splice(idx, 1);
+          addBtn.classList.remove('active');
+        } else {
+          state.riceCustom.adds.push(key);
+          addBtn.classList.add('active');
+        }
+        applyDraftCalculations();
+      }
+    });
+
+    $('btnResetRiceCustom').addEventListener('click', () => {
+      resetRiceCustomUi();
+      applyDraftCalculations();
     });
 
     $('btnCancelDraft').addEventListener('click', closeDraft);

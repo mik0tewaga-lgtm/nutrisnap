@@ -194,11 +194,17 @@
                 <!-- コンビニ・ブランド絞り込みチップ -->
                 <div class="brand-filter-pills" id="brandFilterPills">
                   <button type="button" class="brand-pill active" data-brand="すべて">すべて</button>
-                  <button type="button" class="brand-pill" data-brand="セブン">セブン</button>
+                  <button type="button" class="brand-pill" data-brand="セブン">セブン / 7プレミアム</button>
                   <button type="button" class="brand-pill" data-brand="ファミマ">ファミマ</button>
                   <button type="button" class="brand-pill" data-brand="ローソン">ローソン</button>
+                  <button type="button" class="brand-pill" data-brand="トップバリュ">トップバリュ (イオン)</button>
                   <button type="button" class="brand-pill" data-brand="ヤマザキ">ヤマザキ</button>
                   <button type="button" class="brand-pill" data-brand="冷凍食品">🧊 冷凍食品</button>
+                  <button type="button" class="brand-pill" data-brand="お菓子">🍪 お菓子</button>
+                  <button type="button" class="brand-pill" data-brand="飲み物">🥤 飲み物</button>
+                  <button type="button" class="brand-pill" data-brand="基本食材">🥬 基本食材</button>
+                  <button type="button" class="brand-pill" data-brand="ラーメン">🍜 ラーメン</button>
+                  <button type="button" class="brand-pill" data-brand="寿司">🍣 寿司</button>
                   <button type="button" class="brand-pill" data-brand="カップ麺・飲料">カップ麺・飲料</button>
                   <button type="button" class="brand-pill" data-brand="外食チェーン">外食チェーン</button>
                 </div>
@@ -210,6 +216,9 @@
                     <button type="button" class="text-btn" id="btnCloseOnlineResults">閉じる</button>
                   </div>
                   <div class="online-food-list" id="onlineFoodList"></div>
+                  <p class="attribution-note">
+                    データ提供: <a href="https://jp.openfoodfacts.org/" target="_blank" rel="noopener noreferrer">Open Food Facts</a> (<a href="https://opendatacommons.org/licenses/odbl/" target="_blank" rel="noopener noreferrer">ODbL</a>)
+                  </p>
                 </div>
 
                 <!-- 内蔵データベース候補 -->
@@ -279,6 +288,9 @@
                   <button type="button" class="sample-chip" data-sample-jan="4901001139545">🥛 オイコス 無糖</button>
                 </div>
               </div>
+              <p class="attribution-note">
+                バーコード照会データ提供: <a href="https://jp.openfoodfacts.org/" target="_blank" rel="noopener noreferrer">Open Food Facts</a> (<a href="https://opendatacommons.org/licenses/odbl/" target="_blank" rel="noopener noreferrer">ODbL</a>)
+              </p>
             </div>
 
             <!-- タブ4: 直接入力の案内（下の共通編集フォームをすぐ開く） -->
@@ -336,6 +348,123 @@
                   <button type="button" class="portion-btn active" data-mult="1">1人前</button>
                   <button type="button" class="portion-btn" data-mult="1.5">1.5倍</button>
                   <button type="button" class="portion-btn" data-mult="2">2倍</button>
+                </div>
+              </div>
+
+              <!-- ラーメン専用カスタム調整パネル（ラーメン選択時のみ自動表示） -->
+              <div class="ramen-custom-box hidden" id="ramenCustomBox">
+                <div class="ramen-custom-header">
+                  <span class="mini-label" style="margin:0; color:#b45309;">🍜 ラーメン専用カスタム調整（麺・スープ・トッピング）</span>
+                  <button type="button" class="text-btn" id="btnResetRamenCustom">リセット</button>
+                </div>
+                <div class="ramen-custom-group" id="ramenNoodleGroup">
+                  <span class="ramen-group-label">麺の量</span>
+                  <div class="ramen-chip-row" data-ramen-group="noodle">
+                    <button type="button" class="ramen-chip" data-ramen-noodle="less">麺少なめ</button>
+                    <button type="button" class="ramen-chip active" data-ramen-noodle="normal">並盛</button>
+                    <button type="button" class="ramen-chip" data-ramen-noodle="medium">中盛 +0.5玉</button>
+                    <button type="button" class="ramen-chip" data-ramen-noodle="large">大盛 +1玉</button>
+                  </div>
+                </div>
+                <div class="ramen-custom-group">
+                  <span class="ramen-group-label">スープ</span>
+                  <div class="ramen-chip-row" data-ramen-group="soup">
+                    <button type="button" class="ramen-chip active" data-ramen-soup="full">完飲</button>
+                    <button type="button" class="ramen-chip" data-ramen-soup="half">半分残し</button>
+                    <button type="button" class="ramen-chip" data-ramen-soup="mostly">ほとんど残し</button>
+                  </div>
+                </div>
+                <div class="ramen-custom-group">
+                  <span class="ramen-group-label">追加</span>
+                  <div class="ramen-chip-row" data-ramen-group="toppings">
+                    <button type="button" class="ramen-chip" data-ramen-top="ajitama">＋味玉</button>
+                    <button type="button" class="ramen-chip" data-ramen-top="chashu">＋チャーシュー</button>
+                    <button type="button" class="ramen-chip" data-ramen-top="nori">＋のり5枚</button>
+                    <button type="button" class="ramen-chip" data-ramen-top="spinach">＋ほうれん草</button>
+                    <button type="button" class="ramen-chip" data-ramen-top="seabura" id="btnTopSeabura">＋背脂マシ</button>
+                    <button type="button" class="ramen-chip" data-ramen-top="kaedama">＋替玉</button>
+                    <button type="button" class="ramen-chip" data-ramen-top="halfrice">＋半ライス</button>
+                  </div>
+                </div>
+
+                <!-- 二郎系コール調整（二郎系選択時のみ自動表示） -->
+                <div class="jiro-call-box hidden" id="jiroCallBox">
+                  <span class="mini-label" style="margin:0 0 6px; color:#9a3412;">⚡ 二郎系カスタム＆コール（麺150g〜500g）</span>
+                  <div class="ramen-custom-group">
+                    <span class="ramen-group-label">麺量</span>
+                    <div class="ramen-chip-row">
+                      <button type="button" class="ramen-chip" data-jiro-grams="150">150g</button>
+                      <button type="button" class="ramen-chip" data-jiro-grams="200">200g</button>
+                      <button type="button" class="ramen-chip" data-jiro-grams="250">250g</button>
+                      <button type="button" class="ramen-chip active" data-jiro-grams="300">300g(標準)</button>
+                      <button type="button" class="ramen-chip" data-jiro-grams="350">350g</button>
+                      <button type="button" class="ramen-chip" data-jiro-grams="400">400g</button>
+                      <button type="button" class="ramen-chip" data-jiro-grams="500">500g</button>
+                    </div>
+                  </div>
+                  <div class="ramen-custom-group">
+                    <span class="ramen-group-label">ヤサイ</span>
+                    <div class="ramen-chip-row">
+                      <button type="button" class="ramen-chip" data-jiro-yasai="less">少なめ</button>
+                      <button type="button" class="ramen-chip active" data-jiro-yasai="normal">標準</button>
+                      <button type="button" class="ramen-chip" data-jiro-yasai="mashi">マシ</button>
+                      <button type="button" class="ramen-chip" data-jiro-yasai="mashimashi">マシマシ</button>
+                    </div>
+                  </div>
+                  <div class="ramen-custom-group">
+                    <span class="ramen-group-label">アブラ</span>
+                    <div class="ramen-chip-row">
+                      <button type="button" class="ramen-chip" data-jiro-abura="less">少なめ</button>
+                      <button type="button" class="ramen-chip active" data-jiro-abura="normal">標準</button>
+                      <button type="button" class="ramen-chip" data-jiro-abura="mashi">マシ</button>
+                      <button type="button" class="ramen-chip" data-jiro-abura="mashimashi">マシマシ</button>
+                    </div>
+                  </div>
+                  <div class="ramen-custom-group">
+                    <span class="ramen-group-label">ニンニク</span>
+                    <div class="ramen-chip-row">
+                      <button type="button" class="ramen-chip active" data-jiro-garlic="none">なし</button>
+                      <button type="button" class="ramen-chip" data-jiro-garlic="normal">普通</button>
+                      <button type="button" class="ramen-chip" data-jiro-garlic="mashi">マシ</button>
+                      <button type="button" class="ramen-chip" data-jiro-garlic="mashimashi">マシマシ</button>
+                    </div>
+                  </div>
+                  <div class="ramen-custom-group">
+                    <span class="ramen-group-label">豚</span>
+                    <div class="ramen-chip-row">
+                      <button type="button" class="ramen-chip" data-jiro-buta="minus1">豚1枚(-1)</button>
+                      <button type="button" class="ramen-chip active" data-jiro-buta="normal">標準(2枚)</button>
+                      <button type="button" class="ramen-chip" data-jiro-buta="plus1">＋豚1枚</button>
+                      <button type="button" class="ramen-chip" data-jiro-buta="plus2">豚マシ(+2)</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- ごはん・丼・カレー・定食専用カスタム調整パネル（該当メニュー選択時のみ自動表示） -->
+              <div class="rice-custom-box hidden" id="riceCustomBox">
+                <div class="ramen-custom-header">
+                  <span class="mini-label" style="margin:0; color:#047857;">🍚 ごはん量＆定番セット調整</span>
+                  <button type="button" class="text-btn" id="btnResetRiceCustom">リセット</button>
+                </div>
+                <div class="ramen-custom-group">
+                  <span class="rice-group-label">ごはん</span>
+                  <div class="ramen-chip-row">
+                    <button type="button" class="rice-chip" data-rice-size="small">小盛 (-50g)</button>
+                    <button type="button" class="rice-chip active" data-rice-size="normal">並盛 (標準)</button>
+                    <button type="button" class="rice-chip" data-rice-size="large">大盛 (+70g)</button>
+                    <button type="button" class="rice-chip" data-rice-size="xlarge">特盛 (+150g)</button>
+                  </div>
+                </div>
+                <div class="ramen-custom-group">
+                  <span class="rice-group-label">追加</span>
+                  <div class="ramen-chip-row">
+                    <button type="button" class="rice-chip" data-rice-add="egg">＋生卵・温玉</button>
+                    <button type="button" class="rice-chip" data-rice-add="cheese">＋チーズ</button>
+                    <button type="button" class="rice-chip" data-rice-add="miso">＋味噌汁</button>
+                    <button type="button" class="rice-chip" data-rice-add="salad">＋ミニサラダ</button>
+                    <button type="button" class="rice-chip" data-rice-add="natto">＋納豆</button>
+                  </div>
                 </div>
               </div>
 
@@ -450,6 +579,11 @@
           </section>
         </div>
       </div>
+
+      <footer class="app-footer">
+        <span>NutriSnap — カロリー・栄養成分は目安値です。</span>
+        <span>市販品オンライン検索・バーコードデータ提供: <a href="https://jp.openfoodfacts.org/" target="_blank" rel="noopener noreferrer">Open Food Facts</a> (<a href="https://opendatacommons.org/licenses/odbl/" target="_blank" rel="noopener noreferrer">ODbL</a>)</span>
+      </footer>
     </main>
 
     <!-- スマホ向け下部ナビゲーション -->

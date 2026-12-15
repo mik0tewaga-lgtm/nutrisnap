@@ -1139,6 +1139,36 @@ html, body {
   accent-color: var(--primary);
 }
 
+.attribution-note {
+  margin: 10px 0 0;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  text-align: right;
+}
+
+.attribution-note a,
+.app-footer a {
+  color: var(--text-secondary);
+  text-decoration: underline;
+}
+
+.attribution-note a:hover,
+.app-footer a:hover {
+  color: var(--primary-dark);
+}
+
+.app-footer {
+  margin-top: 8px;
+  padding: 12px 6px 4px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px 16px;
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+
 .search-input-wrap {
   position: relative;
   display: flex;
@@ -1370,6 +1400,128 @@ html, body {
   background: var(--primary);
   border-color: var(--primary);
   color: #fff;
+}
+
+/* ラーメン専用カスタム調整パネル */
+.ramen-custom-box {
+  margin-top: 12px;
+  padding: 12px 13px;
+  border-radius: 12px;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ramen-custom-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ramen-custom-group {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.ramen-group-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #92400e;
+  min-width: 44px;
+  padding-top: 4px;
+  flex-shrink: 0;
+}
+
+.ramen-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  flex: 1;
+}
+
+.ramen-chip {
+  border: 1px solid #fcd34d;
+  background: #ffffff;
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-family: inherit;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: #78350f;
+  cursor: pointer;
+  transition: all 0.14s;
+}
+
+.ramen-chip:hover {
+  background: #fef3c7;
+}
+
+.ramen-chip.active {
+  background: #d97706;
+  border-color: #d97706;
+  color: #ffffff;
+}
+
+.jiro-call-box {
+  margin-top: 4px;
+  padding-top: 10px;
+  border-top: 1px dashed #fbbf24;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.jiro-call-box .ramen-group-label {
+  min-width: 52px;
+  color: #9a3412;
+}
+
+/* ごはん・丼・定食専用カスタム調整パネル */
+.rice-custom-box {
+  margin-top: 12px;
+  padding: 12px 13px;
+  border-radius: 12px;
+  background: var(--primary-soft);
+  border: 1px solid var(--primary-border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.rice-group-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #065f46;
+  min-width: 44px;
+  padding-top: 4px;
+  flex-shrink: 0;
+}
+
+.rice-chip {
+  border: 1px solid #6ee7b7;
+  background: #ffffff;
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-family: inherit;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: #065f46;
+  cursor: pointer;
+  transition: all 0.14s;
+}
+
+.rice-chip:hover {
+  background: #d1fae5;
+}
+
+.rice-chip.active {
+  background: var(--primary-dark);
+  border-color: var(--primary-dark);
+  color: #ffffff;
 }
 
 .nutrient-inputs-grid {
