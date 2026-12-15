@@ -1,0 +1,56 @@
+{
+  "name": "NutriSnap — スマート食事＆栄養バランス管理",
+  "short_name": "NutriSnap",
+  "description": "食事の写真や入力からカロリー・PFCを計算し、あとどれくらい食べられるかと次のおすすめを提案する食事管理アプリ",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#f5f7fa",
+  "theme_color": "#10b981",
+  "lang": "ja",
+  "categories": ["health", "fitness", "food", "lifestyle"],
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "写真を撮って記録",
+      "short_name": "写真記録",
+      "description": "食事の写真を撮影してカロリーを計算",
+      "url": "./index.html?tab=log&mode=photo",
+      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "バーコードで記録",
+      "short_name": "バーコード",
+      "description": "商品のバーコードをスキャンしてカロリーを記録",
+      "url": "./index.html?tab=log&mode=barcode",
+      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "次のおすすめを見る",
+      "short_name": "おすすめ",
+      "description": "残りカロリーに合う次の食事をチェック",
+      "url": "./index.html?tab=recommend",
+      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ]
+}

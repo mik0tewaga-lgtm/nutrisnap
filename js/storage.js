@@ -1,0 +1,313 @@
+/**
+ * NutriSnap ストレージ管理 (localStorage)
+ */
+window.NutriSnap = window.NutriSnap || {};
+
+(function (NS) {
+  const KEYS = {
+    MEALS: 'nutrisnap_meals_v1',
+    PROFILE: 'nutrisnap_profile_v1',
+    SETTINGS: 'nutrisnap_settings_v1',
+    FAVORITES: 'nutrisnap_favorites_v1',
+    BARCODES: 'nutrisnap_barcodes_v1'
+  };
+
+  const DEFAULT_PROFILE = {
+    gender: 'female', // 'male' | 'female' | 'other'
+    age: 28,
+    height: 162, // cm
+    weight: 56, // kg
+    activity: 'moderate', // 'sedentary' | 'light' | 'moderate' | 'active'
+    goal: 'maintain', // 'lose' | 'maintain' | 'gain'
+    customTargets: false,
+    targets: {
+      kcal: 1850,
+      p: 95,
+      f: 55,
+      c: 240,
+      fiber: 20
+    }
+  };
+
+  const DEFAULT_SETTINGS = {
+    geminiApiKey: '',
+    geminiModel: 'gemini-2.5-flash'
+  };
+
+  function getTodayStr(dateObj) {
+    const d = dateObj || new Date();
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
+
+  function safeParse(raw, fallback) {
+    if (!raw) return fallback;
+    try {
+      return JSON.parse(raw);
+    } catch (e) {
+      return fallback;
+    }
+  }
+
+  function getAllMeals() {
+    return safeParse(localStorage.getItem(KEYS.MEALS), []);
+  }
+
+  function saveAllMeals(meals) {
+    try {
+      localStorage.setItem(KEYS.MEALS, JSON.stringify(meals));
+      return true;
+    } catch (e) {
+      // 容量オーバー時は古い食事のサムネイル画像を削除して再保存
+      const trimmed = meals.map((m, idx) =>
+        idx < meals.length - 10 ? { ...m, image: null } : m
+      );
+      try {
+        localStorage.setItem(KEYS.MEALS, JSON.stringify(trimmed));
+        return true;
+      } catch (e2) {
+        return false;
+      }
+    }
+  }
+
+  function getMealsByDate(dateStr) {
+    return getAllMeals()
+      .filter((m) => m.date === dateStr)
+      .sort((a, b) => (a.time || '').localeCompare(b.time || ''));
+  }
+
+  function addMeal(meal) {
+    const meals = getAllMeals();
+    const newMeal = {
+      id: 'meal_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+      date: meal.date || getTodayStr(),
+      time: meal.time || new Date().toTimeString().slice(0, 5),
+      mealType: meal.mealType || NS.Nutrition.guessMealType(),
+      name: meal.name,
+      kcal: Math.round(Number(meal.kcal) || 0),
+      p: Math.round((Number(meal.p) || 0) * 10) / 10,
+      f: Math.round((Number(meal.f) || 0) * 10) / 10,
+      c: Math.round((Number(meal.c) || 0) * 10) / 10,
+      fiber: Math.round((Number(meal.fiber) || 0) * 10) / 10,
+      items: meal.items || [],
+      comment: meal.comment || '',
+      image: meal.image || null,
+      source: meal.source || 'manual'
+    };
+    meals.push(newMeal);
+    saveAllMeals(meals);
+    return newMeal;
+  }
+
+  function updateMeal(id, patch) {
+    const meals = getAllMeals();
+    const idx = meals.findIndex((m) => m.id === id);
+    if (idx === -1) return null;
+    meals[idx] = {
+      ...meals[idx],
+      ...patch,
+      kcal: Math.round(Number(patch.kcal !== undefined ? patch.kcal : meals[idx].kcal) || 0),
+      p: Math.round((Number(patch.p !== undefined ? patch.p : meals[idx].p) || 0) * 10) / 10,
+      f: Math.round((Number(patch.f !== undefined ? patch.f : meals[idx].f) || 0) * 10) / 10,
+      c: Math.round((Number(patch.c !== undefined ? patch.c : meals[idx].c) || 0) * 10) / 10,
+      fiber: Math.round((Number(patch.fiber !== undefined ? patch.fiber : meals[idx].fiber) || 0) * 10) / 10
+    };
+    saveAllMeals(meals);
+    return meals[idx];
+  }
+
+  function deleteMeal(id) {
+    const meals = getAllMeals().filter((m) => m.id !== id);
+    saveAllMeals(meals);
+  }
+
+  function getProfile() {
+    const saved = safeParse(localStorage.getItem(KEYS.PROFILE), null);
+    if (!saved) return JSON.parse(JSON.stringify(DEFAULT_PROFILE));
+    return {
+      ...DEFAULT_PROFILE,
+      ...saved,
+      targets: { ...DEFAULT_PROFILE.targets, ...(saved.targets || {}) }
+    };
+  }
+
+  function saveProfile(profile) {
+    localStorage.setItem(KEYS.PROFILE, JSON.stringify(profile));
+  }
+
+  function getSettings() {
+    const saved = safeParse(localStorage.getItem(KEYS.SETTINGS), null);
+    return { ...DEFAULT_SETTINGS, ...(saved || {}) };
+  }
+
+  function saveSettings(settings) {
+    localStorage.setItem(KEYS.SETTINGS, JSON.stringify({ ...DEFAULT_SETTINGS, ...settings }));
+  }
+
+  function getFavorites() {
+    return safeParse(localStorage.getItem(KEYS.FAVORITES), []);
+  }
+
+  function toggleFavorite(meal) {
+    let favs = getFavorites();
+    const existingIdx = favs.findIndex((f) => f.name === meal.name);
+    if (existingIdx >= 0) {
+      favs.splice(existingIdx, 1);
+      localStorage.setItem(KEYS.FAVORITES, JSON.stringify(favs));
+      return false;
+    } else {
+      favs.unshift({
+        id: 'fav_' + Date.now(),
+        name: meal.name,
+        kcal: meal.kcal,
+        p: meal.p,
+        f: meal.f,
+        c: meal.c,
+        fiber: meal.fiber || 0
+      });
+      if (favs.length > 20) favs = favs.slice(0, 20);
+      localStorage.setItem(KEYS.FAVORITES, JSON.stringify(favs));
+      return true;
+    }
+  }
+
+  function isFavorite(mealName) {
+    return getFavorites().some((f) => f.name === mealName);
+  }
+
+  // マイバーコード辞書（一度登録したJANコードを学習して次回から即ヒット）
+  function getCustomBarcodes() {
+    return safeParse(localStorage.getItem(KEYS.BARCODES), {});
+  }
+
+  function getCustomBarcode(code) {
+    const map = getCustomBarcodes();
+    return map[String(code || '').trim()] || null;
+  }
+
+  function saveCustomBarcode(code, item) {
+    const clean = String(code || '').trim();
+    if (!clean) return;
+    const map = getCustomBarcodes();
+    map[clean] = {
+      code: clean,
+      name: item.name,
+      brand: item.brand || '',
+      kcal: Math.round(Number(item.kcal) || 0),
+      p: Math.round((Number(item.p) || 0) * 10) / 10,
+      f: Math.round((Number(item.f) || 0) * 10) / 10,
+      c: Math.round((Number(item.c) || 0) * 10) / 10,
+      fiber: Math.round((Number(item.fiber) || 0) * 10) / 10,
+      unit: item.unit || '1食',
+      savedAt: new Date().toISOString()
+    };
+    localStorage.setItem(KEYS.BARCODES, JSON.stringify(map));
+  }
+
+  function seedSampleData(targetDateStr) {
+    const today = targetDateStr || getTodayStr();
+    const meals = getAllMeals().filter((m) => m.date !== today);
+
+    const samples = [
+      {
+        id: 'sample_1_' + Date.now(),
+        date: today,
+        time: '08:15',
+        mealType: 'breakfast',
+        name: 'オートミール鮭茶漬け＋ゆで卵＋ブラックコーヒー',
+        kcal: 390, p: 28.6, f: 13.7, c: 33.7, fiber: 4.0,
+        comment: '朝からたんぱく質と食物繊維がしっかり摂れています！',
+        source: 'sample'
+      },
+      {
+        id: 'sample_2_' + Date.now(),
+        date: today,
+        time: '12:30',
+        mealType: 'lunch',
+        name: '焼き魚定食（サバ塩焼き・玄米ごはん・味噌汁）',
+        kcal: 615, p: 32.5, f: 18.0, c: 78.0, fiber: 4.5,
+        comment: '理想的な和定食。残りの夕食と間食で約845kcal楽しめます。',
+        source: 'sample'
+      }
+    ];
+
+    // 過去数日分の履歴も少し入れてグラフを見やすくする
+    const pastEntries = [
+      { offset: 1, kcal: 1790, p: 92, f: 52, c: 230, fiber: 19, name: '和食中心のバランスごはん（1日合計）' },
+      { offset: 2, kcal: 1940, p: 86, f: 64, c: 245, fiber: 16, name: '外食ランチ＆自炊ディナー（1日合計）' },
+      { offset: 3, kcal: 1710, p: 98, f: 48, c: 215, fiber: 21, name: '高たんぱくヘルシーデー（1日合計）' },
+      { offset: 4, kcal: 1860, p: 90, f: 56, c: 242, fiber: 18, name: '通常メニュー（1日合計）' }
+    ];
+
+    const existingDates = new Set(meals.map((m) => m.date));
+    pastEntries.forEach((pe, i) => {
+      const d = new Date();
+      d.setDate(d.getDate() - pe.offset);
+      const dStr = getTodayStr(d);
+      if (!existingDates.has(dStr)) {
+        meals.push({
+          id: `sample_past_${i}_${Date.now()}`,
+          date: dStr,
+          time: '19:00',
+          mealType: 'dinner',
+          name: pe.name,
+          kcal: pe.kcal, p: pe.p, f: pe.f, c: pe.c, fiber: pe.fiber,
+          comment: 'サンプル履歴データ',
+          source: 'sample'
+        });
+      }
+    });
+
+    saveAllMeals([...meals, ...samples]);
+  }
+
+  function exportAllData() {
+    return JSON.stringify({
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      profile: getProfile(),
+      meals: getAllMeals(),
+      favorites: getFavorites()
+    }, null, 2);
+  }
+
+  function importAllData(jsonText) {
+    const parsed = JSON.parse(jsonText);
+    if (!parsed || typeof parsed !== 'object') throw new Error('無効なJSON形式です');
+    if (Array.isArray(parsed.meals)) saveAllMeals(parsed.meals);
+    if (parsed.profile) saveProfile(parsed.profile);
+    if (Array.isArray(parsed.favorites)) localStorage.setItem(KEYS.FAVORITES, JSON.stringify(parsed.favorites));
+    return true;
+  }
+
+  function clearAllData() {
+    localStorage.removeItem(KEYS.MEALS);
+    localStorage.removeItem(KEYS.FAVORITES);
+  }
+
+  NS.Storage = {
+    getTodayStr,
+    getAllMeals,
+    getMealsByDate,
+    addMeal,
+    updateMeal,
+    deleteMeal,
+    getProfile,
+    saveProfile,
+    getSettings,
+    saveSettings,
+    getFavorites,
+    toggleFavorite,
+    isFavorite,
+    getCustomBarcodes,
+    getCustomBarcode,
+    saveCustomBarcode,
+    seedSampleData,
+    exportAllData,
+    importAllData,
+    clearAllData
+  };
+})(window.NutriSnap);

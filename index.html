@@ -1,0 +1,632 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#10b981" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="NutriSnap" />
+  <title>NutriSnap — スマート食事＆栄養バランス管理</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="icons/icon-192.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+JP:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- トップヘッダー -->
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand">
+          <div class="brand-logo" aria-hidden="true">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+              <path d="M12 3C7.5 3 4 6.5 4 11C4 16.5 9.5 20.5 12 21.5C14.5 20.5 20 16.5 20 11C20 6.5 16.5 3 12 3Z" fill="white" fill-opacity="0.22" stroke="white" stroke-width="1.8" stroke-linejoin="round"/>
+              <path d="M12 7V15M12 11C13.8 9.2 16 9 16 9M12 13C10.2 11.4 8 11.5 8 11.5" stroke="white" stroke-width="1.8" stroke-linecap="round"/>
+            </svg>
+          </div>
+          <div>
+            <h1 class="brand-name">NutriSnap</h1>
+            <p class="brand-sub">スマート食事＆栄養バランス管理</p>
+          </div>
+        </div>
+
+        <!-- 日付ナビゲーション -->
+        <div class="date-nav" role="group" aria-label="日付選択">
+          <button id="btnPrevDate" class="icon-btn" title="前の日" aria-label="前の日">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+          </button>
+          <label class="date-display-wrap">
+            <span id="dateDisplayLabel" class="date-label">今日</span>
+            <input type="date" id="datePicker" class="date-input-hidden" aria-label="日付を選ぶ" />
+          </label>
+          <button id="btnNextDate" class="icon-btn" title="次の日" aria-label="次の日">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
+          </button>
+          <button id="btnToday" class="pill-btn-sm hidden">今日へ</button>
+        </div>
+
+        <!-- 右アクション -->
+        <div class="topbar-actions">
+          <button id="btnInstallPwa" class="btn btn-primary btn-sm hidden" title="ホーム画面にアプリをインストール">
+            <span>📲 インストール</span>
+          </button>
+          <button id="btnAiSettings" class="status-pill demo" title="Gemini AI連携・データ設定">
+            <span class="status-dot"></span>
+            <span id="aiModeLabel">デモモード</span>
+          </button>
+          <button id="btnGoalModal" class="btn btn-secondary btn-sm">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/></svg>
+            <span>目標設定</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- メインコンテンツ -->
+    <main class="main-container">
+      <!-- セクション1: 今日の栄養サマリー＆あとどれくらい食べられるか -->
+      <section class="card hero-dashboard" id="sectionDashboard" data-mobile-tab="home">
+        <div class="hero-top">
+          <!-- カロリーリング -->
+          <div class="calorie-ring-box">
+            <div class="ring-wrapper">
+              <svg class="calorie-ring-svg" viewBox="0 0 180 180">
+                <circle class="ring-bg" cx="90" cy="90" r="74" />
+                <circle class="ring-progress" id="calorieRingCircle" cx="90" cy="90" r="74" />
+              </svg>
+              <div class="ring-center">
+                <span class="ring-caption" id="ringCaption">あと食べられます</span>
+                <div class="ring-value-row">
+                  <span class="ring-value" id="ringRemainingValue">1,850</span>
+                  <span class="ring-unit">kcal</span>
+                </div>
+                <span class="ring-sub" id="ringConsumedSub">0 / 1,850 kcal</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- PFC & 食物繊維ゲージ -->
+          <div class="macros-panel">
+            <div class="macros-header">
+              <h2>栄養素バランスと残り目安</h2>
+              <span class="pfc-ratio-badge" id="pfcRatioBadge">P:0% / F:0% / C:0%</span>
+            </div>
+            <div class="macro-grid" id="macroBarsContainer">
+              <!-- JSでレンダリング -->
+            </div>
+          </div>
+        </div>
+
+        <!-- あとどれくらい食べられる？直感ガイド -->
+        <div class="allowance-guide" id="allowanceGuide">
+          <!-- JSでレンダリング -->
+        </div>
+      </section>
+
+      <!-- メイン2カラム -->
+      <div class="content-grid">
+        <!-- 左カラム: 食事記録入力 + 今日のタイムライン -->
+        <div class="left-column">
+          <!-- 食事を記録するカード -->
+          <section class="card logger-card" id="sectionLog" data-mobile-tab="log">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">食事を記録する</h2>
+                <p class="card-subtitle">写真を撮るか、食べたものを入力すると栄養素を自動計算します</p>
+              </div>
+            </div>
+
+            <!-- 入力方法切替タブ -->
+            <div class="segmented-tabs tabs-4" role="tablist">
+              <button class="seg-tab active" data-input-tab="photo" role="tab" aria-selected="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+                <span>写真</span>
+              </button>
+              <button class="seg-tab" data-input-tab="text" role="tab" aria-selected="false">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                <span>検索・入力</span>
+              </button>
+              <button class="seg-tab" data-input-tab="barcode" role="tab" aria-selected="false">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5v14"/><path d="M7 5v14"/><path d="M11 5v14"/><path d="M16 5v14"/><path d="M20 5v14"/></svg>
+                <span>バーコード</span>
+              </button>
+              <button class="seg-tab" data-input-tab="manual" role="tab" aria-selected="false">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/></svg>
+                <span>直接入力</span>
+              </button>
+            </div>
+
+            <!-- タブ1: 写真解析 -->
+            <div class="input-panel" id="panelPhoto">
+              <div class="photo-dropzone" id="photoDropzone">
+                <input type="file" id="photoCameraInput" accept="image/*" capture="environment" class="file-input-hidden" />
+                <input type="file" id="photoFileInput" accept="image/*" class="file-input-hidden" />
+                <div class="dropzone-empty" id="dropzoneEmpty">
+                  <div class="dropzone-icon">📸</div>
+                  <p class="dropzone-title">食事の写真を撮影 または 選択</p>
+                  <p class="dropzone-desc">Android・iPhoneのカメラ撮影やアルバム選択、PCのドロップに対応</p>
+                  <div class="dropzone-btns">
+                    <button type="button" class="btn btn-primary btn-sm" id="btnTakePhoto">📷 カメラで撮影</button>
+                    <button type="button" class="btn btn-secondary btn-sm" id="btnPickPhoto">🖼 写真を選ぶ</button>
+                  </div>
+                </div>
+                <div class="dropzone-preview hidden" id="dropzonePreview">
+                  <img id="photoPreviewImg" src="" alt="選択した食事写真" />
+                  <button type="button" class="photo-remove-btn" id="btnClearPhoto" title="画像を消す">✕</button>
+                </div>
+              </div>
+
+              <div class="photo-hint-row">
+                <input type="text" id="photoHintInput" class="text-input" placeholder="補足メモ（任意：例「ごはん半分」「ドレッシング別添え」）" />
+                <button type="button" class="btn btn-primary" id="btnAnalyzePhoto">
+                  <span class="btn-label">写真を解析</span>
+                </button>
+              </div>
+
+              <!-- ワンタップで試せるデモ写真サンプル -->
+              <div class="demo-samples-wrap">
+                <span class="mini-label">写真が手元にない時はサンプルでお試し：</span>
+                <div class="demo-sample-chips" id="demoSampleChips">
+                  <!-- JSでレンダリング -->
+                </div>
+              </div>
+            </div>
+
+            <!-- タブ2: 市販品・コンビニ検索 & テキスト入力 -->
+            <div class="input-panel hidden" id="panelText">
+              <!-- コンビニ・メーカー商品検索 -->
+              <div class="quick-search-section top-search">
+                <div class="search-bar-row">
+                  <div class="search-input-wrap flex-1">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                    <input type="text" id="foodSearchInput" class="search-input" placeholder="商品名・コンビニ名で検索（例：ヤマザキ、ファミチキ、セブン、カップヌードル）" />
+                  </div>
+                  <button type="button" class="btn btn-accent btn-sm" id="btnOnlineProductSearch" title="オンライン市販品DB（Open Food Facts）を検索">
+                    <span>🌐 ネット検索</span>
+                  </button>
+                </div>
+
+                <!-- コンビニ・ブランド絞り込みチップ -->
+                <div class="brand-filter-pills" id="brandFilterPills">
+                  <button type="button" class="brand-pill active" data-brand="すべて">すべて</button>
+                  <button type="button" class="brand-pill" data-brand="セブン">セブン</button>
+                  <button type="button" class="brand-pill" data-brand="ファミマ">ファミマ</button>
+                  <button type="button" class="brand-pill" data-brand="ローソン">ローソン</button>
+                  <button type="button" class="brand-pill" data-brand="ヤマザキ">ヤマザキ</button>
+                  <button type="button" class="brand-pill" data-brand="カップ麺・飲料">カップ麺・飲料</button>
+                  <button type="button" class="brand-pill" data-brand="外食チェーン">外食チェーン</button>
+                </div>
+
+                <!-- オンライン検索結果エリア -->
+                <div class="online-results-box hidden" id="onlineResultsBox">
+                  <div class="online-results-header">
+                    <span class="mini-label" id="onlineResultsTitle">🌐 オンライン市販品データベース検索結果</span>
+                    <button type="button" class="text-btn" id="btnCloseOnlineResults">閉じる</button>
+                  </div>
+                  <div class="online-food-list" id="onlineFoodList"></div>
+                </div>
+
+                <!-- 内蔵データベース候補 -->
+                <div class="quick-food-list" id="quickFoodList">
+                  <!-- JSでレンダリング -->
+                </div>
+              </div>
+
+              <!-- 複数品目まとめて文章計算 -->
+              <div class="text-analyze-box divider-top">
+                <span class="mini-label">複数品目をまとめて文章から計算：</span>
+                <textarea id="mealTextInput" class="text-area" rows="2" placeholder="食べたものを自由に入力（例：鮭おにぎり2個と味噌汁、ファミチキ1個）"></textarea>
+                <div class="text-analyze-actions">
+                  <span class="hint-text" id="textAnalyzeHint">複数品目をまとめて自動で合計計算します</span>
+                  <button type="button" class="btn btn-primary btn-sm" id="btnAnalyzeText">まとめて計算</button>
+                </div>
+              </div>
+
+              <!-- お気に入り -->
+              <div class="favorites-section hidden" id="favoritesSection">
+                <span class="mini-label">★ よく食べるメニュー（ワンタップでセット）：</span>
+                <div class="fav-chips" id="favoriteChips"></div>
+              </div>
+            </div>
+
+            <!-- タブ3: バーコード（JANコード）スキャン検索 -->
+            <div class="input-panel hidden" id="panelBarcode">
+              <div class="barcode-stage" id="barcodeStage">
+                <div class="barcode-idle" id="barcodeIdle">
+                  <div class="dropzone-icon">▌│█║▌║</div>
+                  <p class="dropzone-title">商品のバーコード（JANコード）から検索</p>
+                  <p class="dropzone-desc">コンビニ商品・ヤマザキパン・お菓子などのバーコードを読み取ってカロリーを自動取得します</p>
+                  <div class="dropzone-btns">
+                    <button type="button" class="btn btn-primary btn-sm" id="btnStartBarcodeScan">📷 カメラでスキャン</button>
+                    <button type="button" class="btn btn-secondary btn-sm" id="btnScanBarcodeImage">🖼 バーコード写真から読取</button>
+                    <input type="file" id="barcodeImageInput" accept="image/*" capture="environment" class="file-input-hidden" />
+                  </div>
+                </div>
+
+                <!-- ライブカメラビュー -->
+                <div class="barcode-live hidden" id="barcodeLive">
+                  <video id="barcodeVideo" class="barcode-video" muted playsinline></video>
+                  <div id="barcodeFallbackRegion" class="barcode-fallback"></div>
+                  <div class="barcode-overlay" id="barcodeOverlay">
+                    <div class="barcode-guide-box">
+                      <div class="barcode-scan-line"></div>
+                    </div>
+                    <p class="barcode-guide-text">商品のバーコードを枠内に合わせてください</p>
+                  </div>
+                  <button type="button" class="btn btn-secondary btn-sm barcode-stop-btn" id="btnStopBarcodeScan">✕ カメラを閉じる</button>
+                </div>
+              </div>
+
+              <!-- JANコード手入力 -->
+              <div class="barcode-manual-row">
+                <input type="text" id="barcodeManualInput" class="text-input" inputmode="numeric" pattern="[0-9]*" placeholder="JANコード数字を手入力（例：4902105003374）" />
+                <button type="button" class="btn btn-primary" id="btnLookupBarcode">照会する</button>
+              </div>
+
+              <!-- お試しJANサンプル -->
+              <div class="demo-samples-wrap">
+                <span class="mini-label">手元に商品がない時は代表バーコードでお試し：</span>
+                <div class="demo-sample-chips" id="barcodeSampleChips">
+                  <button type="button" class="sample-chip" data-sample-jan="4902105003374">🍜 カップヌードル</button>
+                  <button type="button" class="sample-chip" data-sample-jan="4903110045014">🥪 ランチパック(ピーナッツ)</button>
+                  <button type="button" class="sample-chip" data-sample-jan="4902705003996">🥤 ザバス プロテイン</button>
+                  <button type="button" class="sample-chip" data-sample-jan="4901001139545">🥛 オイコス 無糖</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- タブ4: 直接入力の案内（下の共通編集フォームをすぐ開く） -->
+            <div class="input-panel hidden" id="panelManual">
+              <p class="manual-intro">料理名やパッケージ裏面の栄養成分表示をそのまま入力して記録できます。</p>
+            </div>
+
+            <!-- 解析中ローディング -->
+            <div class="analyzing-box hidden" id="analyzingBox">
+              <div class="spinner"></div>
+              <div>
+                <p class="analyzing-title" id="analyzingTitle">食事の栄養素を解析中...</p>
+                <p class="analyzing-sub">カロリー・PFCバランス・食物繊維を計算しています</p>
+              </div>
+            </div>
+
+            <!-- 解析結果の確認・微調整フォーム -->
+            <form class="draft-form hidden" id="mealDraftForm">
+              <div class="draft-header">
+                <div class="draft-badge-row">
+                  <span class="draft-badge" id="draftModeBadge">計算結果</span>
+                  <span class="draft-edit-title" id="draftFormTitle">内容を確認して記録</span>
+                </div>
+                <button type="button" class="text-btn" id="btnCancelDraft">閉じる</button>
+              </div>
+
+              <div class="draft-comment hidden" id="draftComment"></div>
+
+              <div class="form-row">
+                <div class="form-field flex-2">
+                  <label for="draftName">料理・食事名</label>
+                  <input type="text" id="draftName" class="text-input" required placeholder="例：焼き鮭定食" />
+                </div>
+                <div class="form-field">
+                  <label for="draftMealType">区分</label>
+                  <select id="draftMealType" class="select-input">
+                    <option value="breakfast">朝食</option>
+                    <option value="lunch">昼食</option>
+                    <option value="dinner">夕食</option>
+                    <option value="snack">間食</option>
+                  </select>
+                </div>
+                <div class="form-field" style="max-width: 112px;">
+                  <label for="draftTime">時刻</label>
+                  <input type="time" id="draftTime" class="text-input" />
+                </div>
+              </div>
+
+              <!-- 量の倍率クイック調整 -->
+              <div class="portion-row">
+                <span class="mini-label">食べた量で一括調整：</span>
+                <div class="portion-btns" id="portionBtns">
+                  <button type="button" class="portion-btn" data-mult="0.5">0.5倍</button>
+                  <button type="button" class="portion-btn" data-mult="0.75">少なめ</button>
+                  <button type="button" class="portion-btn active" data-mult="1">1人前</button>
+                  <button type="button" class="portion-btn" data-mult="1.5">1.5倍</button>
+                  <button type="button" class="portion-btn" data-mult="2">2倍</button>
+                </div>
+              </div>
+
+              <!-- 数値入力グリッド -->
+              <div class="nutrient-inputs-grid">
+                <div class="nutrient-field kcal">
+                  <label for="draftKcal">カロリー (kcal)</label>
+                  <input type="number" id="draftKcal" min="0" step="1" required />
+                </div>
+                <div class="nutrient-field p">
+                  <label for="draftP">たんぱく質 (g)</label>
+                  <input type="number" id="draftP" min="0" step="0.1" required />
+                </div>
+                <div class="nutrient-field f">
+                  <label for="draftF">脂質 (g)</label>
+                  <input type="number" id="draftF" min="0" step="0.1" required />
+                </div>
+                <div class="nutrient-field c">
+                  <label for="draftC">炭水化物 (g)</label>
+                  <input type="number" id="draftC" min="0" step="0.1" required />
+                </div>
+                <div class="nutrient-field fiber">
+                  <label for="draftFiber">食物繊維 (g)</label>
+                  <input type="number" id="draftFiber" min="0" step="0.1" />
+                </div>
+              </div>
+
+              <!-- 検出された品目内訳 -->
+              <div class="draft-items-box hidden" id="draftItemsBox">
+                <span class="mini-label">検出された品目内訳</span>
+                <ul class="draft-items-list" id="draftItemsList"></ul>
+              </div>
+
+              <!-- バーコード自動記憶オプション -->
+              <label class="barcode-save-opt hidden" id="barcodeSaveOpt">
+                <input type="checkbox" id="chkSaveBarcode" checked />
+                <span id="barcodeSaveLabel">このバーコードを「マイバーコード辞書」に記憶して次回から自動入力する</span>
+              </label>
+
+              <div class="draft-actions">
+                <button type="submit" class="btn btn-primary btn-lg" id="btnSaveMeal">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                  <span id="btnSaveMealLabel">この食事を記録する</span>
+                </button>
+              </div>
+            </form>
+          </section>
+
+          <!-- 今日の食事タイムライン -->
+          <section class="card timeline-card" id="sectionTimeline" data-mobile-tab="home">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">食事の記録</h2>
+                <p class="card-subtitle" id="timelineSubtitle">0件の記録</p>
+              </div>
+              <button type="button" class="btn btn-ghost btn-sm" id="btnLoadSample">サンプルデータで試す</button>
+            </div>
+            <div id="mealTimelineList" class="timeline-list">
+              <!-- JSでレンダリング -->
+            </div>
+          </section>
+        </div>
+
+        <!-- 右カラム: 次に食べるおすすめ提案 + 7日間トレンド -->
+        <div class="right-column">
+          <!-- 次に食べるおすすめ -->
+          <section class="card recommend-card" id="sectionRecommend" data-mobile-tab="recommend">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">次に食べるおすすめ</h2>
+                <p class="card-subtitle" id="recommendSubtitle">残りカロリーと不足栄養素から自動提案</p>
+              </div>
+              <span class="next-slot-badge" id="nextSlotBadge">次の食事</span>
+            </div>
+
+            <!-- カテゴリフィルタ -->
+            <div class="filter-pills" id="recFilterPills">
+              <button type="button" class="filter-pill active" data-tag="すべて">すべて</button>
+              <button type="button" class="filter-pill" data-tag="コンビニ">🏪 コンビニ</button>
+              <button type="button" class="filter-pill" data-tag="自炊">🍳 自炊</button>
+              <button type="button" class="filter-pill" data-tag="外食">🍽 外食</button>
+              <button type="button" class="filter-pill" data-tag="軽食">🥣 軽食</button>
+            </div>
+
+            <!-- 気分・条件リクエスト（AIカスタム提案） -->
+            <div class="ai-pref-bar">
+              <input type="text" id="recPreferenceInput" class="text-input" placeholder="例：さっぱり和食、コンビニで手軽に" />
+              <button type="button" class="btn btn-accent btn-sm" id="btnAskAiRec">
+                <span>✨ 提案</span>
+              </button>
+            </div>
+
+            <div class="ai-rec-banner hidden" id="aiRecBanner"></div>
+
+            <!-- おすすめカードリスト -->
+            <div class="recommend-list" id="recommendList">
+              <!-- JSでレンダリング -->
+            </div>
+          </section>
+
+          <!-- 直近7日間のカロリー推移 -->
+          <section class="card chart-card" id="sectionChart" data-mobile-tab="stats">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">直近7日間の推移</h2>
+                <p class="card-subtitle" id="weeklyAvgLabel">平均 -- kcal / 日</p>
+              </div>
+            </div>
+            <div class="weekly-chart" id="weeklyChart">
+              <!-- JSでレンダリング -->
+            </div>
+          </section>
+        </div>
+      </div>
+    </main>
+
+    <!-- スマホ向け下部ナビゲーション -->
+    <nav class="mobile-bottom-nav" aria-label="モバイルナビゲーション">
+      <button class="mobile-nav-btn active" data-tab="home">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+        <span>ホーム</span>
+      </button>
+      <button class="mobile-nav-btn" data-tab="log">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
+        <span>記録する</span>
+      </button>
+      <button class="mobile-nav-btn" data-tab="recommend">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+        <span>おすすめ</span>
+      </button>
+      <button class="mobile-nav-btn" data-tab="stats">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+        <span>推移</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- モーダル1: 目標・プロフィール設定 -->
+  <div class="modal-backdrop hidden" id="goalModalBackdrop" role="dialog" aria-modal="true" aria-labelledby="goalModalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="goalModalTitle">1日の目標カロリー・PFC設定</h3>
+        <button type="button" class="icon-btn" data-close-modal="goalModalBackdrop" aria-label="閉じる">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="section-box">
+          <div class="section-box-title">
+            <span>プロフィールから自動計算</span>
+            <button type="button" class="btn btn-secondary btn-sm" id="btnAutoCalcGoal">おすすめ目標を計算</button>
+          </div>
+          <div class="profile-grid">
+            <div class="form-field">
+              <label for="profGender">性別</label>
+              <select id="profGender" class="select-input">
+                <option value="female">女性</option>
+                <option value="male">男性</option>
+                <option value="other">その他</option>
+              </select>
+            </div>
+            <div class="form-field">
+              <label for="profAge">年齢</label>
+              <input type="number" id="profAge" class="text-input" min="12" max="100" />
+            </div>
+            <div class="form-field">
+              <label for="profHeight">身長 (cm)</label>
+              <input type="number" id="profHeight" class="text-input" min="120" max="220" />
+            </div>
+            <div class="form-field">
+              <label for="profWeight">体重 (kg)</label>
+              <input type="number" id="profWeight" class="text-input" min="30" max="200" step="0.5" />
+            </div>
+            <div class="form-field span-2">
+              <label for="profActivity">普段の活動量</label>
+              <select id="profActivity" class="select-input">
+                <option value="sedentary">デスクワーク中心（運動ほぼなし）</option>
+                <option value="light">軽い運動（週1〜2回・よく歩く）</option>
+                <option value="moderate">適度な運動（週3〜5回の運動）</option>
+                <option value="active">活発（毎日運動・立ち仕事中心）</option>
+              </select>
+            </div>
+            <div class="form-field span-2">
+              <label for="profGoal">目的</label>
+              <select id="profGoal" class="select-input">
+                <option value="lose">ゆるやかに減量したい（-350kcal）</option>
+                <option value="maintain">今の体重・健康を維持したい</option>
+                <option value="gain">筋肉をつけたい・増量したい（+280kcal）</option>
+              </select>
+            </div>
+          </div>
+          <p class="calc-meta hidden" id="calcMetaText"></p>
+        </div>
+
+        <div class="section-box">
+          <div class="section-box-title">
+            <span>1日の目標値（手動で微調整できます）</span>
+          </div>
+          <div class="nutrient-inputs-grid">
+            <div class="nutrient-field kcal">
+              <label for="targetKcal">目標カロリー</label>
+              <input type="number" id="targetKcal" min="1000" max="5000" step="10" />
+            </div>
+            <div class="nutrient-field p">
+              <label for="targetP">たんぱく質 (g)</label>
+              <input type="number" id="targetP" min="20" max="300" />
+            </div>
+            <div class="nutrient-field f">
+              <label for="targetF">脂質 (g)</label>
+              <input type="number" id="targetF" min="15" max="200" />
+            </div>
+            <div class="nutrient-field c">
+              <label for="targetC">炭水化物 (g)</label>
+              <input type="number" id="targetC" min="50" max="600" />
+            </div>
+            <div class="nutrient-field fiber">
+              <label for="targetFiber">食物繊維 (g)</label>
+              <input type="number" id="targetFiber" min="5" max="60" />
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-close-modal="goalModalBackdrop">キャンセル</button>
+        <button type="button" class="btn btn-primary" id="btnSaveGoals">目標を保存する</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- モーダル2: Gemini AI連携 & データ管理 -->
+  <div class="modal-backdrop hidden" id="aiModalBackdrop" role="dialog" aria-modal="true" aria-labelledby="aiModalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="aiModalTitle">Gemini AI連携 & データ管理</h3>
+        <button type="button" class="icon-btn" data-close-modal="aiModalBackdrop" aria-label="閉じる">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="section-box">
+          <div class="section-box-title">
+            <span>✨ Gemini API 連携（任意）</span>
+          </div>
+          <p class="modal-desc">
+            Google AI Studio で取得した Gemini API キーを設定すると、<strong>実際の食事写真からの高精度AI解析</strong>や<strong>気分に合わせたAIおすすめ提案</strong>が有効になります。キー未設定時はデモ＆ローカル食品DBで動作します。
+          </p>
+          <div class="form-field">
+            <label for="geminiApiKeyInput">Gemini API キー</label>
+            <input type="password" id="geminiApiKeyInput" class="text-input" placeholder="AIza...（未入力ならデモモード）" autocomplete="off" />
+          </div>
+          <div class="form-row" style="margin-top: 10px; align-items: flex-end;">
+            <div class="form-field flex-2">
+              <label for="geminiModelSelect">使用モデル</label>
+              <select id="geminiModelSelect" class="select-input">
+                <option value="gemini-2.5-flash">gemini-2.5-flash（推奨・高速＆高精度）</option>
+                <option value="gemini-2.0-flash">gemini-2.0-flash（軽量・高速）</option>
+                <option value="gemini-2.5-pro">gemini-2.5-pro（詳細分析向け）</option>
+              </select>
+            </div>
+            <button type="button" class="btn btn-secondary" id="btnTestGemini">接続テスト</button>
+          </div>
+          <p class="api-status-msg hidden" id="apiTestStatus"></p>
+          <p class="privacy-note">※ APIキーはお使いのブラウザ（localStorage）にのみ保存され、Google Gemini API以外には送信されません。</p>
+        </div>
+
+        <div class="section-box">
+          <div class="section-box-title">
+            <span>データ管理</span>
+          </div>
+          <div class="data-action-row">
+            <button type="button" class="btn btn-secondary btn-sm" id="btnExportData">JSONバックアップ保存</button>
+            <label class="btn btn-secondary btn-sm file-btn-label">
+              バックアップ復元
+              <input type="file" id="importDataInput" accept="application/json" class="file-input-hidden" />
+            </label>
+            <button type="button" class="btn btn-danger-ghost btn-sm" id="btnResetData">全記録をリセット</button>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-close-modal="aiModalBackdrop">閉じる</button>
+        <button type="button" class="btn btn-primary" id="btnSaveAiSettings">設定を保存</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- トースト通知 -->
+  <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+  <!-- モジュール読み込み（file:// でも動作する順序読み込み） -->
+  <script src="js/foodDb.js"></script>
+  <script src="js/nutrition.js"></script>
+  <script src="js/storage.js"></script>
+  <script src="js/productSearch.js"></script>
+  <script src="js/barcodeScanner.js"></script>
+  <script src="js/aiService.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
