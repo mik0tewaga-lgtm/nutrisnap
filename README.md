@@ -36,3 +36,4 @@ Node.js などの環境構築は不要です。次のどちらかの方法です
 1. [Google AI Studio](https://aistudio.google.com/apikey) で Gemini API キーを取得します。
 2. アプリ右上の **「デモモード (AI設定)」** をクリックし、APIキーを貼り付けて **「接続テスト」→「設定を保存」** を行います。
 3. APIキーはお使いのブラウザの `localStorage` にのみ保存されます。
+4. 万一キー漏洩に備え、Google Cloud / AI Studio 側でキーにAPI制限（利用できるAPIの制限や、可能ならHTTPリファラ制限）をかけておくことをおすすめします。
