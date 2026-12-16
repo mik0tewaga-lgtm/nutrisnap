@@ -19,6 +19,9 @@ window.NutriSnap = window.NutriSnap || {};
       }
       const script = document.createElement('script');
       script.src = 'https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js';
+      // CDN改ざん対策: 実ファイルから計算したSRIハッシュで検証する
+      script.integrity = 'sha384-c9d8RFSL+u3exBOJ4Yp3HUJXS4znl9f+z66d1y54ig+ea249SpqR+w1wyvXz/lk+';
+      script.crossOrigin = 'anonymous';
       script.async = true;
       script.onload = () => {
         if (window.Html5Qrcode) resolve(window.Html5Qrcode);

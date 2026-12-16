@@ -382,13 +382,153 @@ window.NutriSnap = window.NutriSnap || {};
     }, null, 2);
   }
 
+  // --- バックアップインポート時の検証（ホワイトリスト方式） ---
+  // 他人が細工したJSONを読み込んでも、表示側でスクリプトが実行されないよう
+  // 既知のフィールドだけを型・範囲チェックして取り込む。
+  function sanitizeString(value, maxLen) {
+    return typeof value === 'string' ? value.slice(0, maxLen) : '';
+  }
+
+  function sanitizeNumber(value, min, max, decimals) {
+    const num = Number(value);
+    if (!Number.isFinite(num)) return 0;
+    const clamped = Math.min(max, Math.max(min, num));
+    const factor = Math.pow(10, decimals || 0);
+    return Math.round(clamped * factor) / factor;
+  }
+
+  function sanitizeId(value, prefix) {
+    // idは属性値に埋め込まれるため、安全な文字だけを許可する
+    if (typeof value === 'string' && /^[A-Za-z0-9_-]{1,100}$/.test(value)) return value;
+    return prefix + Date.now() + '_' + Math.random().toString(36).slice(2, 9);
+  }
+
+  function sanitizeDate(value) {
+    if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
+      const d = new Date(value + 'T00:00:00');
+      if (!Number.isNaN(d.getTime()) && getTodayStr(d) === value) return value;
+    }
+    return getTodayStr();
+  }
+
+  function sanitizeTime(value) {
+    return typeof value === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(value) ? value : '00:00';
+  }
+
+  function sanitizeEnum(value, allowed, fallback) {
+    return allowed.includes(value) ? value : fallback;
+  }
+
+  function sanitizeImage(value) {
+    // サムネイルは data:image/ 形式のみ許可（外部URLや属性注入を遮断）
+    if (typeof value !== 'string') return null;
+    return /^data:image\/(png|jpeg|jpg|gif|webp);base64,[A-Za-z0-9+/=]+$/.test(value) ? value : null;
+  }
+
+  function sanitizeMealItem(item) {
+    if (!item || typeof item !== 'object') return null;
+    return {
+      name: sanitizeString(item.name, 200),
+      kcal: sanitizeNumber(item.kcal, 0, 10000, 0),
+      p: sanitizeNumber(item.p, 0, 1000, 1),
+      f: sanitizeNumber(item.f, 0, 1000, 1),
+      c: sanitizeNumber(item.c, 0, 1000, 1),
+      fiber: sanitizeNumber(item.fiber, 0, 1000, 1)
+    };
+  }
+
+  function sanitizeMeal(meal) {
+    if (!meal || typeof meal !== 'object') return null;
+    return {
+      id: sanitizeId(meal.id, 'meal_'),
+      date: sanitizeDate(meal.date),
+      time: sanitizeTime(meal.time),
+      mealType: sanitizeEnum(meal.mealType, ['breakfast', 'lunch', 'dinner', 'snack'], 'snack'),
+      name: sanitizeString(meal.name, 200) || '食事',
+      kcal: sanitizeNumber(meal.kcal, 0, 20000, 0),
+      p: sanitizeNumber(meal.p, 0, 2000, 1),
+      f: sanitizeNumber(meal.f, 0, 2000, 1),
+      c: sanitizeNumber(meal.c, 0, 2000, 1),
+      fiber: sanitizeNumber(meal.fiber, 0, 2000, 1),
+      items: Array.isArray(meal.items)
+        ? meal.items.slice(0, 100).map(sanitizeMealItem).filter(Boolean)
+        : [],
+      comment: sanitizeString(meal.comment, 1000),
+      image: sanitizeImage(meal.image),
+      source: sanitizeString(meal.source, 50) || 'manual'
+    };
+  }
+
+  function sanitizeExercise(ex) {
+    if (!ex || typeof ex !== 'object') return null;
+    return {
+      id: sanitizeId(ex.id, 'ex_'),
+      date: sanitizeDate(ex.date),
+      time: sanitizeTime(ex.time),
+      name: sanitizeString(ex.name, 200) || '運動',
+      category: sanitizeString(ex.category, 100) || '運動',
+      icon: sanitizeString(ex.icon, 10) || '🏃',
+      minutes: sanitizeNumber(ex.minutes, 0, 10080, 0),
+      mets: sanitizeNumber(ex.mets, 0, 30, 2),
+      kcal: sanitizeNumber(ex.kcal, 0, 20000, 0),
+      memo: sanitizeString(ex.memo, 1000),
+      source: sanitizeString(ex.source, 50) || 'manual'
+    };
+  }
+
+  function sanitizeFavorite(fav) {
+    if (!fav || typeof fav !== 'object') return null;
+    return {
+      id: sanitizeId(fav.id, 'fav_'),
+      name: sanitizeString(fav.name, 200) || '食事',
+      kcal: sanitizeNumber(fav.kcal, 0, 20000, 0),
+      p: sanitizeNumber(fav.p, 0, 2000, 1),
+      f: sanitizeNumber(fav.f, 0, 2000, 1),
+      c: sanitizeNumber(fav.c, 0, 2000, 1),
+      fiber: sanitizeNumber(fav.fiber, 0, 2000, 1)
+    };
+  }
+
+  function sanitizeProfile(profile) {
+    if (!profile || typeof profile !== 'object') return null;
+    const targets = profile.targets && typeof profile.targets === 'object' ? profile.targets : {};
+    return {
+      gender: sanitizeEnum(profile.gender, ['male', 'female', 'other'], DEFAULT_PROFILE.gender),
+      age: sanitizeNumber(profile.age, 1, 120, 0) || DEFAULT_PROFILE.age,
+      height: sanitizeNumber(profile.height, 50, 300, 1) || DEFAULT_PROFILE.height,
+      weight: sanitizeNumber(profile.weight, 10, 500, 1) || DEFAULT_PROFILE.weight,
+      activity: sanitizeEnum(
+        profile.activity,
+        ['sedentary', 'light', 'moderate', 'active'],
+        DEFAULT_PROFILE.activity
+      ),
+      goal: sanitizeEnum(profile.goal, ['lose', 'maintain', 'gain'], DEFAULT_PROFILE.goal),
+      customTargets: profile.customTargets === true,
+      targets: {
+        kcal: sanitizeNumber(targets.kcal, 0, 20000, 0) || DEFAULT_PROFILE.targets.kcal,
+        p: sanitizeNumber(targets.p, 0, 2000, 1),
+        f: sanitizeNumber(targets.f, 0, 2000, 1),
+        c: sanitizeNumber(targets.c, 0, 2000, 1),
+        fiber: sanitizeNumber(targets.fiber, 0, 2000, 1)
+      }
+    };
+  }
+
   function importAllData(jsonText) {
     const parsed = JSON.parse(jsonText);
     if (!parsed || typeof parsed !== 'object') throw new Error('無効なJSON形式です');
-    if (Array.isArray(parsed.meals)) saveAllMeals(parsed.meals);
-    if (Array.isArray(parsed.exercises)) saveAllExercises(parsed.exercises);
-    if (parsed.profile) saveProfile(parsed.profile);
-    if (Array.isArray(parsed.favorites)) localStorage.setItem(KEYS.FAVORITES, JSON.stringify(parsed.favorites));
+    if (Array.isArray(parsed.meals)) {
+      saveAllMeals(parsed.meals.map(sanitizeMeal).filter(Boolean));
+    }
+    if (Array.isArray(parsed.exercises)) {
+      saveAllExercises(parsed.exercises.map(sanitizeExercise).filter(Boolean));
+    }
+    const profile = sanitizeProfile(parsed.profile);
+    if (profile) saveProfile(profile);
+    if (Array.isArray(parsed.favorites)) {
+      const favorites = parsed.favorites.map(sanitizeFavorite).filter(Boolean);
+      localStorage.setItem(KEYS.FAVORITES, JSON.stringify(favorites));
+    }
     return true;
   }
 
