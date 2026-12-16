@@ -100,7 +100,7 @@
                 <circle class="ring-progress" id="calorieRingCircle" cx="90" cy="90" r="74" />
               </svg>
               <div class="ring-center">
-                <span class="ring-caption" id="ringCaption">あと食べられます</span>
+                <span class="ring-caption" id="ringCaption">残りカロリー</span>
                 <div class="ring-value-row">
                   <span class="ring-value" id="ringRemainingValue">1,850</span>
                   <span class="ring-unit">kcal</span>
@@ -113,8 +113,8 @@
           <!-- PFC & 食物繊維ゲージ -->
           <div class="macros-panel">
             <div class="macros-header">
-              <h2>栄養素バランスと残り目安</h2>
-              <span class="pfc-ratio-badge" id="pfcRatioBadge">P:0% / F:0% / C:0%</span>
+              <h2>栄養バランス</h2>
+              <span class="pfc-ratio-badge" id="pfcRatioBadge">P 0%・F 0%・C 0%</span>
             </div>
             <div class="macro-grid" id="macroBarsContainer">
               <!-- JSでレンダリング -->
@@ -126,24 +126,24 @@
         <div class="calorie-balance-strip" id="calorieBalanceStrip">
           <div class="balance-tile meal-tile">
             <div class="balance-tile-top">
-              <span class="balance-label">🍽 食事（摂取のみ）</span>
+              <span class="balance-label">🍽 食事で摂取</span>
               <button type="button" class="balance-add-meal-btn" id="btnQuickLogMeal">＋ 食事を記録</button>
             </div>
             <strong class="balance-val" id="balMealKcal">0 kcal</strong>
-            <span class="balance-sub" id="balMealSub">食事の合計</span>
+            <span class="balance-sub" id="balMealSub">食事だけで 残り 1,850 kcal</span>
           </div>
           <div class="balance-op" aria-hidden="true">−</div>
           <div class="balance-tile exercise-tile">
             <div class="balance-tile-top">
-              <span class="balance-label">🔥 運動・ストレッチ（消費）</span>
+              <span class="balance-label">🔥 運動で消費</span>
               <button type="button" class="balance-add-ex-btn" id="btnQuickLogExercise">＋ 運動を記録</button>
             </div>
             <strong class="balance-val burned" id="balExerciseKcal">-0 kcal</strong>
-            <span class="balance-sub" id="balExerciseSub">0分・0件</span>
+            <span class="balance-sub" id="balExerciseSub">まだ記録がありません</span>
           </div>
           <div class="balance-op" aria-hidden="true">＝</div>
           <div class="balance-tile net-tile">
-            <span class="balance-label">⚖️ 合算（実質カロリー）</span>
+            <span class="balance-label">⚖️ 本日の合計（実質）</span>
             <strong class="balance-val net" id="balNetKcal">0 kcal</strong>
             <span class="balance-sub" id="balNetSub">目標まで あと 1,850 kcal</span>
           </div>
@@ -164,7 +164,7 @@
             <div class="card-header logger-card-header">
               <div>
                 <h2 class="card-title">今日の記録をつける</h2>
-                <p class="card-subtitle" id="loggerSubtitle">写真を撮る・検索・バーコードから栄養素を自動計算します</p>
+                <p class="card-subtitle" id="loggerSubtitle">写真・検索・バーコードからカロリーと栄養素を自動計算</p>
               </div>
             </div>
 
@@ -318,10 +318,10 @@
 
               <!-- 複数品目まとめて文章計算 -->
               <div class="text-analyze-box divider-top">
-                <span class="mini-label">複数品目をまとめて計算（上の「＋」で選ぶか文章入力）：</span>
-                <textarea id="mealTextInput" class="text-area" rows="2" placeholder="例：鮭おにぎり2個と味噌汁、ファミチキ1個 ／ サーモン2皿、まぐろ1皿、玉子1皿"></textarea>
+                <span class="mini-label">文章でまとめて計算：</span>
+                <textarea id="mealTextInput" class="text-area" rows="2" placeholder="例：鮭おにぎり2個と味噌汁、ファミチキ1個 ／ サーモン2皿、まぐろ1皿"></textarea>
                 <div class="text-analyze-actions">
-                  <span class="hint-text" id="textAnalyzeHint">上のリストの「＋」で複数選択、または文章入力して合計計算できます</span>
+                  <span class="hint-text" id="textAnalyzeHint">リストの「＋」で複数選ぶか、文章を入力して計算できます</span>
                   <button type="button" class="btn btn-primary btn-sm" id="btnAnalyzeText">まとめて計算</button>
                 </div>
               </div>
@@ -427,12 +427,12 @@
                     <input type="number" id="exSyncSteps" class="text-input" min="0" step="100" placeholder="例：8500" />
                   </div>
                   <div class="form-field">
-                    <label for="exSyncDirectKcal">アプリ表示の消費kcal（空欄なら自動計算）</label>
+                    <label for="exSyncDirectKcal">消費kcal（空欄なら歩数から自動計算）</label>
                     <input type="number" id="exSyncDirectKcal" class="text-input" min="0" step="1" placeholder="例：280（任意）" />
                   </div>
                 </div>
                 <div class="ex-sync-footer">
-                  <span class="ex-sync-est" id="exSyncStepsEst">歩数を入れると距離・時間・消費kcalを自動計算します（同日再入力で上書き更新）</span>
+                  <span class="ex-sync-est" id="exSyncStepsEst">歩数から距離・時間・消費カロリーを自動計算します（同じ日は上書き更新）</span>
                   <button type="button" class="btn btn-exercise btn-sm" id="btnSaveStepsSync" style="width:auto;">👟 今日の歩数を反映</button>
                 </div>
               </div>
@@ -492,7 +492,7 @@
                 </div>
 
                 <div class="ex-duration-row">
-                  <span class="mini-label" style="margin-bottom:5px;">時間（分）をクイック選択：</span>
+                  <span class="mini-label" style="margin-bottom:5px;">時間を選択：</span>
                   <div class="ex-dur-chips" id="exDurationChips">
                     <button type="button" class="ex-dur-chip" data-ex-min="5">5分</button>
                     <button type="button" class="ex-dur-chip" data-ex-min="10">10分</button>
@@ -573,7 +573,7 @@
 
               <!-- 量の倍率クイック調整 -->
               <div class="portion-row">
-                <span class="mini-label">食べた量で一括調整：</span>
+                <span class="mini-label">量の調整：</span>
                 <div class="portion-btns" id="portionBtns">
                   <button type="button" class="portion-btn" data-mult="0.5">0.5倍</button>
                   <button type="button" class="portion-btn" data-mult="0.75">少なめ</button>

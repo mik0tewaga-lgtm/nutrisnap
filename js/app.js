@@ -216,17 +216,17 @@
     const hasBurn = summary.burned && summary.burned.kcal > 0;
     const valEl = $('ringRemainingValue');
     if (summary.isOver) {
-      $('ringCaption').textContent = hasBurn ? '目標よりオーバー (運動込)' : '目標よりオーバー';
+      $('ringCaption').textContent = '目標オーバー';
       valEl.textContent = `+${Math.abs(summary.remaining.kcal).toLocaleString()}`;
       valEl.classList.add('over');
     } else {
-      $('ringCaption').textContent = hasBurn ? 'あと食べられます (運動込)' : 'あと食べられます';
+      $('ringCaption').textContent = '残りカロリー';
       valEl.textContent = summary.remaining.kcal.toLocaleString();
       valEl.classList.remove('over');
     }
 
     $('ringConsumedSub').textContent = hasBurn
-      ? `実質 ${summary.netKcal.toLocaleString()} / ${summary.targets.kcal.toLocaleString()} kcal`
+      ? `実質 ${summary.netKcal.toLocaleString()} / ${summary.targets.kcal.toLocaleString()}`
       : `${summary.consumed.kcal.toLocaleString()} / ${summary.targets.kcal.toLocaleString()} kcal`;
 
     // 1b. 食事（別表示）・運動（別表示）・合算（実質）バー更新
@@ -234,27 +234,27 @@
       $('balMealKcal').textContent = `${summary.consumed.kcal.toLocaleString()} kcal`;
       $('balMealSub').textContent =
         summary.remaining.mealOnlyKcal >= 0
-          ? `食事のみで残り ${summary.remaining.mealOnlyKcal.toLocaleString()} kcal`
-          : `食事のみで +${Math.abs(summary.remaining.mealOnlyKcal).toLocaleString()} kcal超過`;
+          ? `食事だけで 残り ${summary.remaining.mealOnlyKcal.toLocaleString()} kcal`
+          : `食事だけで ${Math.abs(summary.remaining.mealOnlyKcal).toLocaleString()} kcal 超過`;
     }
     if ($('balExerciseKcal')) {
       const bKcal = summary.burned ? summary.burned.kcal : 0;
       const bMin = summary.burned ? summary.burned.minutes : 0;
       const bCnt = summary.burned ? summary.burned.count : 0;
       $('balExerciseKcal').textContent = `-${bKcal.toLocaleString()} kcal`;
-      $('balExerciseSub').textContent = bCnt > 0 ? `合計 ${bMin}分・${bCnt}件の運動` : 'まだ記録なし';
+      $('balExerciseSub').textContent = bCnt > 0 ? `${bMin}分・${bCnt}件` : 'まだ記録がありません';
     }
     if ($('balNetKcal')) {
       const netEl = $('balNetKcal');
       netEl.textContent = `${summary.netKcal.toLocaleString()} kcal`;
       netEl.classList.toggle('over', summary.isOver);
       $('balNetSub').textContent = summary.isOver
-        ? `目標 ${summary.targets.kcal.toLocaleString()} を +${Math.abs(summary.remaining.kcal).toLocaleString()} kcal超過`
+        ? `目標を ${Math.abs(summary.remaining.kcal).toLocaleString()} kcal 超過`
         : `目標まで あと ${summary.remaining.kcal.toLocaleString()} kcal`;
     }
 
     // 2. PFC 比率バッジ
-    $('pfcRatioBadge').textContent = `PFC比 P:${summary.pfcRatio.p}% / F:${summary.pfcRatio.f}% / C:${summary.pfcRatio.c}%`;
+    $('pfcRatioBadge').textContent = `P ${summary.pfcRatio.p}%・F ${summary.pfcRatio.f}%・C ${summary.pfcRatio.c}%`;
 
     // 3. マクロゲージ
     const macroDefs = [
@@ -272,8 +272,8 @@
         const widthPct = Math.min(100, Math.max(0, Math.round((val / Math.max(1, target)) * 100)));
         const isOver = rem < 0;
         const remText = isOver
-          ? `${Math.abs(rem).toFixed(1)}g オーバー`
-          : `あと ${rem.toFixed(1)}g 食べられます`;
+          ? `${Math.abs(rem).toFixed(1)}g 超過`
+          : `残り ${rem.toFixed(1)}g`;
 
         return `
           <div class="macro-item">
@@ -324,7 +324,11 @@
   }
 
   function renderTimeline(meals) {
-    $('timelineSubtitle').textContent = `${meals.length}件の記録`;
+    const mealTotalKcal = (meals || []).reduce((s, m) => s + (Number(m.kcal) || 0), 0);
+    $('timelineSubtitle').textContent =
+      meals.length > 0
+        ? `${meals.length}件・合計 ${Math.round(mealTotalKcal).toLocaleString()} kcal`
+        : 'まだ記録がありません';
     const listEl = $('mealTimelineList');
 
     if (meals.length === 0) {
@@ -392,8 +396,8 @@
     if (subEl) {
       subEl.textContent =
         exercises.length > 0
-          ? `${exercises.length}件・合計 ${totalMin}分・消費 -${Math.round(totalKcal).toLocaleString()} kcal`
-          : '0件の記録・消費 0 kcal';
+          ? `${exercises.length}件・${totalMin}分・消費 ${Math.round(totalKcal).toLocaleString()} kcal`
+          : 'まだ記録がありません';
     }
 
     if (!exercises || exercises.length === 0) {
@@ -490,7 +494,7 @@
     const minutes = Number($('exMinutes').value) || 0;
     const kcal = NS.Exercise.calculateBurnedKcal(state.selectedExercise.mets, weight, minutes);
     $('exKcal').value = kcal;
-    $('exCalcNote').textContent = `計算式：METs ${state.selectedExercise.mets} × 体重 ${weight}kg × ${minutes}分 × 1.05 ＝ 約 ${kcal} kcal（数値は直接変更もOK）`;
+    $('exCalcNote').textContent = `体重 ${weight}kg・${minutes}分で自動計算（約 ${kcal} kcal／直接編集もOK）`;
   }
 
   function selectExercisePreset(ex) {
@@ -637,7 +641,7 @@
       ? Math.round(activeDays.reduce((s, d) => s + d.kcal, 0) / activeDays.length)
       : 0;
     $('weeklyAvgLabel').textContent = activeDays.length
-      ? `記録日の実質平均 ${avgKcal.toLocaleString()} kcal / 日（目標 ${targetKcal.toLocaleString()}）`
+      ? `平均 ${avgKcal.toLocaleString()} kcal / 日（目標 ${targetKcal.toLocaleString()} kcal）`
       : '過去7日間の記録がここに表示されます';
 
     const maxScale = Math.max(targetKcal * 1.2, ...daysData.map((d) => d.kcal), 1500);
@@ -1408,8 +1412,8 @@
     if ($('exerciseSubTabs')) $('exerciseSubTabs').classList.toggle('hidden', !isEx);
     if ($('loggerSubtitle')) {
       $('loggerSubtitle').textContent = isEx
-        ? '種目・歩数・スクショ・ファイルから消費カロリーを自動計算します'
-        : '写真を撮る・検索・バーコードから栄養素を自動計算します';
+        ? '種目・歩数・スクショ・ファイルから消費カロリーを記録'
+        : '写真・検索・バーコードからカロリーと栄養素を自動計算';
     }
 
     if (isEx) {
@@ -1465,7 +1469,7 @@
       if ($('exerciseSubTabs')) $('exerciseSubTabs').classList.add('hidden');
       if ($('panelExercise')) $('panelExercise').classList.add('hidden');
       if ($('loggerSubtitle')) {
-        $('loggerSubtitle').textContent = '写真を撮る・検索・バーコードから栄養素を自動計算します';
+        $('loggerSubtitle').textContent = '写真・検索・バーコードからカロリーと栄養素を自動計算';
       }
     }
     if (state.inputTab === 'barcode' && tabName !== 'barcode') {
@@ -2248,9 +2252,9 @@
       const est = NS.Exercise.calculateStepsBurn(steps, profile.weight || 56, profile.height || 162);
       const useKcal = directKcal > 0 ? directKcal : est.kcal;
       if (steps > 0) {
-        estEl.textContent = `目安：約 ${est.distanceKm}km / ${est.minutes}分 ・ 反映カロリー -${useKcal} kcal${directKcal > 0 ? '（アプリ表示値優先）' : `（体重${profile.weight || 56}kgから自動計算）`}`;
+        estEl.textContent = `目安：約 ${est.distanceKm}km / ${est.minutes}分・消費 ${useKcal} kcal${directKcal > 0 ? '（入力値を使用）' : `（体重 ${profile.weight || 56}kg で計算）`}`;
       } else {
-        estEl.textContent = `アプリ表示の活動カロリー -${useKcal} kcal をそのまま反映します`;
+        estEl.textContent = `入力した消費カロリー（${useKcal} kcal）をそのまま反映します`;
       }
     }
 

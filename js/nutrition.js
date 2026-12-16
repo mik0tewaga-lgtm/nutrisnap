@@ -179,9 +179,9 @@ window.NutriSnap = window.NutriSnap || {};
 
     if (remKcal >= 900) {
       level = 'plenty';
-      badge = 'まだ余裕たっぷり';
-      headline = 'しっかり1〜2食分食べられます';
-      advice = '定食や主食＋主菜＋副菜のそろった食事でバランスよくエネルギーを補給しましょう。';
+      badge = '余裕あり';
+      headline = 'あと1〜2食しっかり食べられます';
+      advice = '定食など、主食・主菜・副菜がそろう食事でバランスよく補給しましょう。';
       equivalents.push(
         { icon: '🍱', label: '焼き魚定食', count: `約${(remKcal / 615).toFixed(1)}食分` },
         { icon: '🍙', label: '鮭おにぎり', count: `約${Math.floor(remKcal / 182)}個分` },
@@ -189,14 +189,14 @@ window.NutriSnap = window.NutriSnap || {};
       );
     } else if (remKcal >= 500) {
       level = 'moderate';
-      badge = 'あとしっかり1食OK';
-      headline = 'バランス定食1食分がぴったり';
+      badge = 'あと1食OK';
+      headline = 'バランス定食1食分がちょうどよい目安です';
       advice =
         remP >= 25
-          ? `たんぱく質があと${Math.round(remP)}g必要です。魚・鶏むね・豆腐など主菜を中心に選ぶと完璧です。`
+          ? `たんぱく質があと${Math.round(remP)}g必要です。魚・鶏むね・豆腐などの主菜を中心に選ぶと整います。`
           : remF < 12
-          ? '脂質の残りが少なめなので、焼き物・蒸し物・和食中心がおすすめです。'
-          : '主食とたんぱく質・野菜を組み合わせた1食にちょうど良い残り枠です。';
+          ? '脂質の残りが少なめなので、焼き物・蒸し物や和食中心がおすすめです。'
+          : '主食・たんぱく質・野菜を組み合わせた1食にちょうどよい残り枠です。';
       equivalents.push(
         { icon: '🍱', label: 'バランス定食', count: '1食分ぴったり' },
         { icon: '🍙', label: 'おにぎり', count: `約${(remKcal / 182).toFixed(1)}個分` },
@@ -204,12 +204,12 @@ window.NutriSnap = window.NutriSnap || {};
       );
     } else if (remKcal >= 200) {
       level = 'light';
-      badge = '軽めの1食・間食向け';
-      headline = 'ヘルシーな軽食やおかず中心が◎';
+      badge = '軽食・間食向け';
+      headline = '軽めの食事やおかず中心がおすすめです';
       advice =
         remP >= 15
-          ? `残り${remKcal}kcalでたんぱく質を補うなら、サラダチキン・ギリシャヨーグルト・ゆで卵・豆腐スープが最強です。`
-          : '野菜スープ・おにぎり1個・ヨーグルトなど軽めに整えると今日の目標にぴったり収まります。';
+          ? `残り${remKcal}kcalでたんぱく質を補うなら、サラダチキン・ギリシャヨーグルト・ゆで卵・豆腐スープがぴったりです。`
+          : '野菜スープ・おにぎり1個・ヨーグルトなどで軽めに整えると目標に収まります。';
       equivalents.push(
         { icon: '🍙', label: '鮭おにぎり', count: `約${(remKcal / 182).toFixed(1)}個分` },
         { icon: '🍗', label: 'サラダチキン', count: `約${(remKcal / 118).toFixed(1)}個分` },
@@ -217,9 +217,9 @@ window.NutriSnap = window.NutriSnap || {};
       );
     } else if (remKcal >= 0) {
       level = 'done';
-      badge = '今日の目標にほぼ到達！';
-      headline = remKcal === 0 ? '目標カロリーぴったりです！' : `あと ${remKcal} kcal（軽食・飲み物程度）`;
-      advice = '素晴らしいコントロールです！お腹が空いたら温かい味噌汁・ハーブティー・枝豆・キウイなどで軽やかに締めましょう。';
+      badge = 'ほぼ目標どおり';
+      headline = remKcal === 0 ? '今日の目標にぴったりです' : `残り ${remKcal} kcal（軽食・飲み物程度）`;
+      advice = 'とても良いペースです。小腹が空いたら味噌汁・枝豆・キウイや無糖の飲み物で軽やかに締めましょう。';
       equivalents.push(
         { icon: '🥣', label: 'わかめ味噌汁', count: `${Math.max(1, Math.floor(remKcal / 54))}杯分` },
         { icon: '🥚', label: 'ゆで卵', count: `${Math.floor(remKcal / 76)}個分` },
@@ -228,12 +228,12 @@ window.NutriSnap = window.NutriSnap || {};
     } else {
       level = 'over';
       const over = Math.abs(remKcal);
-      badge = `${over} kcal オーバー`;
-      headline = '今日は少し多め（明日でゆるく調整OK）';
+      badge = `${over} kcal 超過`;
+      headline = '今日は少し多め（明日ゆるく調整すればOK）';
       advice =
         over <= 250
-          ? '誤差の範囲内です！気にしすぎず、水分をしっかり摂って明日の朝食を少し軽めにすれば大丈夫です。'
-          : '美味しく食べられた日はそれでOK！次の食事は野菜・汁物・低脂質たんぱく質中心にして、2〜3日単位で平均を整えましょう。';
+          ? '誤差の範囲内です。気にしすぎず、明日の食事を少し軽めにするだけで十分整います。'
+          : '美味しく食べられた日はそれでOK。次の食事は野菜・汁物・低脂質な主菜を中心にして、数日単位で整えましょう。';
       equivalents.push(
         { icon: '🚶', label: 'ウォーキング換算', count: `約${Math.round(over / 4)}分` },
         { icon: '🍵', label: '今のおすすめ', count: '温かいお茶・水' },
@@ -250,7 +250,7 @@ window.NutriSnap = window.NutriSnap || {};
     ].sort((a, b) => a.pct - b.pct);
 
     if (summary.burned && summary.burned.kcal > 0) {
-      advice = `🔥 運動・ストレッチで -${summary.burned.kcal.toLocaleString()}kcal 消費したぶんを合算済みです！ ` + advice;
+      advice = `🔥 運動で ${summary.burned.kcal.toLocaleString()} kcal 消費した分を反映済みです。` + advice;
     }
 
     return {
