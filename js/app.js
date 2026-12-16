@@ -6,7 +6,9 @@
 
   const state = {
     selectedDate: NS.Storage.getTodayStr(),
+    logMode: 'meal',
     inputTab: 'photo',
+    exSubTab: 'preset',
     recFilter: 'すべて',
     brandFilter: 'すべて',
     onlineResults: [],
@@ -30,6 +32,12 @@
     draftItems: [],
     draftSource: 'manual',
     draftComment: '',
+    draftFromTray: false,
+    batchTray: [],
+    exerciseCategory: 'すべて',
+    selectedExercise: null,
+    editingExerciseId: null,
+    exScreenshotDataUrl: null,
     editingMealId: null,
     mobileTab: 'home'
   };
@@ -162,14 +170,17 @@
     const profile = NS.Storage.getProfile();
     const settings = NS.Storage.getSettings();
     const meals = NS.Storage.getMealsByDate(state.selectedDate);
-    const summary = NS.Nutrition.summarizeDay(meals, profile.targets);
+    const exercises = NS.Storage.getExercisesByDate(state.selectedDate);
+    const summary = NS.Nutrition.summarizeDay(meals, profile.targets, exercises);
 
     renderHeader(settings);
     renderDashboard(summary);
     renderTimeline(meals);
+    renderExerciseTimeline(exercises);
     renderRecommendations(summary, meals);
     renderWeeklyChart(profile.targets.kcal);
     renderFavorites();
+    renderExerciseQuickList($('exerciseSearchInput') ? $('exerciseSearchInput').value : '');
   }
 
   function renderHeader(settings) {
@@ -187,10 +198,11 @@
   }
 
   function renderDashboard(summary) {
-    // 1. カロリーリング
+    // 1. カロリーリング（運動消費を合算した実質カロリー基準）
     const circle = $('calorieRingCircle');
     circle.style.strokeDasharray = RING_CIRCUMFERENCE.toFixed(1);
-    const clampedRatio = Math.min(1, Math.max(0, summary.consumed.kcal / Math.max(1, summary.targets.kcal)));
+    const effectiveUsed = Math.max(0, summary.netKcal);
+    const clampedRatio = Math.min(1, Math.max(0, effectiveUsed / Math.max(1, summary.targets.kcal)));
     const offset = RING_CIRCUMFERENCE * (1 - clampedRatio);
     circle.style.strokeDashoffset = offset.toFixed(1);
 
@@ -201,18 +213,45 @@
       circle.classList.add('warn');
     }
 
+    const hasBurn = summary.burned && summary.burned.kcal > 0;
     const valEl = $('ringRemainingValue');
     if (summary.isOver) {
-      $('ringCaption').textContent = '目標よりオーバー';
+      $('ringCaption').textContent = hasBurn ? '目標よりオーバー (運動込)' : '目標よりオーバー';
       valEl.textContent = `+${Math.abs(summary.remaining.kcal).toLocaleString()}`;
       valEl.classList.add('over');
     } else {
-      $('ringCaption').textContent = 'あと食べられます';
+      $('ringCaption').textContent = hasBurn ? 'あと食べられます (運動込)' : 'あと食べられます';
       valEl.textContent = summary.remaining.kcal.toLocaleString();
       valEl.classList.remove('over');
     }
 
-    $('ringConsumedSub').textContent = `${summary.consumed.kcal.toLocaleString()} / ${summary.targets.kcal.toLocaleString()} kcal`;
+    $('ringConsumedSub').textContent = hasBurn
+      ? `実質 ${summary.netKcal.toLocaleString()} / ${summary.targets.kcal.toLocaleString()} kcal`
+      : `${summary.consumed.kcal.toLocaleString()} / ${summary.targets.kcal.toLocaleString()} kcal`;
+
+    // 1b. 食事（別表示）・運動（別表示）・合算（実質）バー更新
+    if ($('balMealKcal')) {
+      $('balMealKcal').textContent = `${summary.consumed.kcal.toLocaleString()} kcal`;
+      $('balMealSub').textContent =
+        summary.remaining.mealOnlyKcal >= 0
+          ? `食事のみで残り ${summary.remaining.mealOnlyKcal.toLocaleString()} kcal`
+          : `食事のみで +${Math.abs(summary.remaining.mealOnlyKcal).toLocaleString()} kcal超過`;
+    }
+    if ($('balExerciseKcal')) {
+      const bKcal = summary.burned ? summary.burned.kcal : 0;
+      const bMin = summary.burned ? summary.burned.minutes : 0;
+      const bCnt = summary.burned ? summary.burned.count : 0;
+      $('balExerciseKcal').textContent = `-${bKcal.toLocaleString()} kcal`;
+      $('balExerciseSub').textContent = bCnt > 0 ? `合計 ${bMin}分・${bCnt}件の運動` : 'まだ記録なし';
+    }
+    if ($('balNetKcal')) {
+      const netEl = $('balNetKcal');
+      netEl.textContent = `${summary.netKcal.toLocaleString()} kcal`;
+      netEl.classList.toggle('over', summary.isOver);
+      $('balNetSub').textContent = summary.isOver
+        ? `目標 ${summary.targets.kcal.toLocaleString()} を +${Math.abs(summary.remaining.kcal).toLocaleString()} kcal超過`
+        : `目標まで あと ${summary.remaining.kcal.toLocaleString()} kcal`;
+    }
 
     // 2. PFC 比率バッジ
     $('pfcRatioBadge').textContent = `PFC比 P:${summary.pfcRatio.p}% / F:${summary.pfcRatio.f}% / C:${summary.pfcRatio.c}%`;
@@ -343,6 +382,165 @@
       .join('');
   }
 
+  function renderExerciseTimeline(exercises) {
+    const subEl = $('exerciseTimelineSubtitle');
+    const listEl = $('exerciseTimelineList');
+    if (!listEl) return;
+
+    const totalKcal = (exercises || []).reduce((s, e) => s + (Number(e.kcal) || 0), 0);
+    const totalMin = (exercises || []).reduce((s, e) => s + (Number(e.minutes) || 0), 0);
+    if (subEl) {
+      subEl.textContent =
+        exercises.length > 0
+          ? `${exercises.length}件・合計 ${totalMin}分・消費 -${Math.round(totalKcal).toLocaleString()} kcal`
+          : '0件の記録・消費 0 kcal';
+    }
+
+    if (!exercises || exercises.length === 0) {
+      listEl.innerHTML = `
+        <div class="empty-state" style="padding: 18px 12px;">
+          <div class="empty-icon" style="font-size: 1.7rem;">🏃</div>
+          <strong>運動・ストレッチの記録はまだありません</strong>
+          <p>ウォーキングやストレッチ、筋トレを記録すると消費カロリーが別集計され、1日の残りカロリーにも合算されます。</p>
+        </div>
+      `;
+      return;
+    }
+
+    listEl.innerHTML = exercises
+      .map(
+        (ex) => `
+      <article class="exercise-card" data-ex-id="${ex.id}">
+        <div class="exercise-thumb-icon">${escapeHtml(ex.icon || '🏃')}</div>
+        <div class="meal-body">
+          <div class="meal-meta-row">
+            <span class="exercise-type-tag">${escapeHtml(ex.category || '運動')}</span>
+            <span class="meal-time">${escapeHtml(ex.time || '')}</span>
+          </div>
+          <h3 class="meal-title">${escapeHtml(ex.name)}</h3>
+          <div class="meal-macros-row">
+            <span class="exercise-kcal-strong">-${Math.round(ex.kcal).toLocaleString()} kcal</span>
+            <span>時間: ${ex.minutes || 0}分</span>
+            ${ex.mets ? `<span>METs: ${ex.mets}</span>` : ''}
+          </div>
+          ${ex.memo ? `<p class="meal-comment">${escapeHtml(ex.memo)}</p>` : ''}
+        </div>
+        <div class="meal-actions">
+          <button type="button" class="meal-action-btn" data-ex-action="edit" data-ex-id="${ex.id}" title="編集">✎</button>
+          <button type="button" class="meal-action-btn delete" data-ex-action="delete" data-ex-id="${ex.id}" title="削除">🗑</button>
+        </div>
+      </article>
+    `
+      )
+      .join('');
+  }
+
+  function renderExerciseQuickList(query) {
+    const listEl = $('exerciseQuickList');
+    if (!listEl || !NS.EXERCISE_DB) return;
+
+    const rawQ = (query || '').trim();
+    const norm = NS.ProductSearch && NS.ProductSearch.normalizeSearchText
+      ? NS.ProductSearch.normalizeSearchText
+      : (s) => String(s || '').toLowerCase();
+    const nq = norm(rawQ);
+    const cat = state.exerciseCategory || 'すべて';
+    const profile = NS.Storage.getProfile();
+    const weight = Number(profile.weight) || 56;
+
+    let pool = NS.EXERCISE_DB;
+    if (cat !== 'すべて') {
+      pool = pool.filter((e) => e.category === cat);
+    }
+    const filtered = nq
+      ? pool.filter(
+          (e) =>
+            norm(e.name).includes(nq) ||
+            norm(e.category).includes(nq) ||
+            (e.aliases || []).some((a) => norm(a).includes(nq))
+        )
+      : pool;
+
+    if (filtered.length === 0) {
+      listEl.innerHTML = `<div class="empty-search-box"><p>「${escapeHtml(rawQ)}」に一致する運動がありません。下のフォームに自由入力して記録できます。</p></div>`;
+      return;
+    }
+
+    const selId = state.selectedExercise ? state.selectedExercise.id : null;
+    listEl.innerHTML = filtered
+      .map((ex) => {
+        const kcal30 = NS.Exercise.calculateBurnedKcal(ex.mets, weight, 30);
+        return `
+          <button type="button" class="exercise-quick-item ${selId === ex.id ? 'selected' : ''}" data-exercise-id="${ex.id}">
+            <span class="ex-q-icon">${ex.icon}</span>
+            <div class="ex-q-body">
+              <span class="ex-q-name">${escapeHtml(ex.name)}</span>
+              <span class="ex-q-meta">30分で約 <strong>${kcal30} kcal</strong> ・ METs ${ex.mets}</span>
+            </div>
+          </button>
+        `;
+      })
+      .join('');
+  }
+
+  function recalcExerciseKcal() {
+    if (!state.selectedExercise) return;
+    const profile = NS.Storage.getProfile();
+    const weight = Number(profile.weight) || 56;
+    const minutes = Number($('exMinutes').value) || 0;
+    const kcal = NS.Exercise.calculateBurnedKcal(state.selectedExercise.mets, weight, minutes);
+    $('exKcal').value = kcal;
+    $('exCalcNote').textContent = `計算式：METs ${state.selectedExercise.mets} × 体重 ${weight}kg × ${minutes}分 × 1.05 ＝ 約 ${kcal} kcal（数値は直接変更もOK）`;
+  }
+
+  function selectExercisePreset(ex) {
+    state.selectedExercise = ex;
+    state.editingExerciseId = null;
+    $('exName').value = ex.name;
+    if (!$('exMinutes').value || Number($('exMinutes').value) <= 0) {
+      $('exMinutes').value = 30;
+    }
+    if (!$('exTime').value) {
+      $('exTime').value = new Date().toTimeString().slice(0, 5);
+    }
+    $('exFormTitle').textContent = '運動・ストレッチを記録';
+    $('btnSaveExerciseLabel').textContent = '🔥 この運動を記録する';
+    recalcExerciseKcal();
+    renderExerciseQuickList($('exerciseSearchInput') ? $('exerciseSearchInput').value : '');
+    $('exerciseForm').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+
+  function resetExerciseForm() {
+    state.selectedExercise = null;
+    state.editingExerciseId = null;
+    $('exName').value = '';
+    $('exMinutes').value = 30;
+    $('exKcal').value = 0;
+    $('exMemo').value = '';
+    $('exTime').value = new Date().toTimeString().slice(0, 5);
+    $('exFormTitle').textContent = '運動・ストレッチを記録';
+    $('btnSaveExerciseLabel').textContent = '🔥 この運動を記録する';
+    $('exCalcNote').textContent = '上のリストから運動を選ぶと、目標設定の体重と時間から自動計算されます（スマートウォッチ等の数値も直接入力できます）';
+    document.querySelectorAll('.ex-dur-chip').forEach((c) => {
+      c.classList.toggle('active', c.dataset.exMin === '30');
+    });
+    renderExerciseQuickList($('exerciseSearchInput') ? $('exerciseSearchInput').value : '');
+  }
+
+  function jumpToMealLogger() {
+    if (window.innerWidth <= 640) setMobileTab('log');
+    switchLogMode('meal');
+    const sec = $('sectionLog');
+    if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function jumpToExerciseLogger(subTab) {
+    if (window.innerWidth <= 640) setMobileTab('log');
+    switchLogMode('exercise', subTab || 'preset');
+    const sec = $('sectionLog');
+    if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
   function renderRecommendations(summary, meals) {
     const recResult = NS.Nutrition.getNextMealRecommendations(summary, {
       tag: state.recFilter,
@@ -353,7 +551,7 @@
     $('nextSlotBadge').textContent = `次：${recResult.nextSlotLabel}向け`;
     $('recommendSubtitle').textContent =
       summary.remaining.kcal > 0
-        ? `残り ${summary.remaining.kcal} kcal・不足栄養素から厳選`
+        ? `残り ${summary.remaining.kcal.toLocaleString()} kcal から厳選`
         : 'カロリー調整向けのヘルシーメニューを厳選';
 
     const bannerEl = $('aiRecBanner');
@@ -409,6 +607,7 @@
 
   function renderWeeklyChart(targetKcal) {
     const allMeals = NS.Storage.getAllMeals();
+    const allExercises = NS.Storage.getAllExercises();
     const daysData = [];
     const weekdays = ['日', '月', '火', '水', '木', '金', '土'];
 
@@ -416,22 +615,29 @@
       const d = new Date();
       d.setDate(d.getDate() - i);
       const dateStr = NS.Storage.getTodayStr(d);
-      const dayKcal = allMeals
+      const mealKcal = allMeals
         .filter((m) => m.date === dateStr)
         .reduce((sum, m) => sum + (Number(m.kcal) || 0), 0);
+      const burnedKcal = allExercises
+        .filter((ex) => ex.date === dateStr)
+        .reduce((sum, ex) => sum + (Number(ex.kcal) || 0), 0);
+      const netKcal = Math.round(mealKcal - burnedKcal);
       daysData.push({
         dateStr,
         label: i === 0 ? '今日' : `${d.getDate()}(${weekdays[d.getDay()]})`,
-        kcal: Math.round(dayKcal)
+        mealKcal: Math.round(mealKcal),
+        burnedKcal: Math.round(burnedKcal),
+        kcal: Math.max(0, netKcal),
+        hasActivity: mealKcal > 0 || burnedKcal > 0
       });
     }
 
-    const activeDays = daysData.filter((d) => d.kcal > 0);
+    const activeDays = daysData.filter((d) => d.hasActivity);
     const avgKcal = activeDays.length
       ? Math.round(activeDays.reduce((s, d) => s + d.kcal, 0) / activeDays.length)
       : 0;
     $('weeklyAvgLabel').textContent = activeDays.length
-      ? `記録日の平均 ${avgKcal.toLocaleString()} kcal / 日（目標 ${targetKcal.toLocaleString()}）`
+      ? `記録日の実質平均 ${avgKcal.toLocaleString()} kcal / 日（目標 ${targetKcal.toLocaleString()}）`
       : '過去7日間の記録がここに表示されます';
 
     const maxScale = Math.max(targetKcal * 1.2, ...daysData.map((d) => d.kcal), 1500);
@@ -446,8 +652,11 @@
           const hPct = d.kcal > 0 ? Math.max(6, Math.round((d.kcal / maxScale) * 100)) : 2;
           const isOver = d.kcal > targetKcal * 1.03;
           const isSelected = d.dateStr === state.selectedDate;
+          const tip = d.burnedKcal > 0
+            ? `${d.dateStr}: 食事 ${d.mealKcal} − 運動 ${d.burnedKcal} ＝ 実質 ${d.kcal} kcal`
+            : `${d.dateStr}: ${d.kcal} kcal`;
           return `
-            <div class="chart-col ${isSelected ? 'selected' : ''}" data-chart-date="${d.dateStr}" title="${d.dateStr}: ${d.kcal} kcal">
+            <div class="chart-col ${isSelected ? 'selected' : ''}" data-chart-date="${d.dateStr}" title="${tip}">
               <div class="chart-bar-wrap">
                 <span class="chart-val">${d.kcal > 0 ? d.kcal : ''}</span>
                 <div class="chart-bar ${d.kcal > 0 ? 'has-val' : ''} ${isOver ? 'over' : ''} ${isSelected ? 'selected' : ''}" style="height: ${hPct}%"></div>
@@ -488,7 +697,7 @@
             (f.aliases || []).some((a) => norm(a).includes(nq))
         )
       : brand !== 'すべて'
-      ? pool.slice(0, 80)
+      ? pool.slice(0, 150)
       : pool.slice(0, 18);
 
     const listEl = $('quickFoodList');
@@ -505,17 +714,194 @@
       return;
     }
 
+    const trayCountMap = {};
+    state.batchTray.forEach((it) => {
+      if (it.trayKey) trayCountMap[it.trayKey] = (trayCountMap[it.trayKey] || 0) + it.qty;
+    });
+
     listEl.innerHTML = filtered
-      .slice(0, 80)
+      .slice(0, 150)
+      .map((f) => {
+        const inQty = trayCountMap[f.id] || 0;
+        return `
+      <div class="quick-food-row ${inQty > 0 ? 'in-tray' : ''}">
+        <button type="button" class="quick-food-item" data-food-id="${f.id}">
+          <span class="qf-name">${escapeHtml(f.name)}</span>
+          <span class="qf-meta">${f.kcal} kcal ・ P:${f.p} F:${f.f} C:${f.c} (${escapeHtml(f.unit)})</span>
+        </button>
+        <button type="button" class="qf-add-btn ${inQty > 0 ? 'added' : ''}" data-tray-add-id="${f.id}" title="まとめてトレイに追加">${inQty > 0 ? `✓${inQty}` : '＋'}</button>
+      </div>
+    `;
+      })
+      .join('');
+  }
+
+  // =========================================================
+  // 複数品目まとめてトレイ制御
+  // =========================================================
+  function addToBatchTray(item) {
+    const key = item.trayKey || `custom:${item.name}:${Math.round(item.kcal)}`;
+    const existing = state.batchTray.find((it) => it.trayKey === key);
+    if (existing) {
+      existing.qty += item.qty || 1;
+    } else {
+      state.batchTray.push({
+        trayKey: key,
+        name: item.name,
+        kcal: Number(item.kcal) || 0,
+        p: Number(item.p) || 0,
+        f: Number(item.f) || 0,
+        c: Number(item.c) || 0,
+        fiber: Number(item.fiber) || 0,
+        unit: item.unit || '',
+        qty: item.qty || 1
+      });
+    }
+    renderBatchTray();
+    renderQuickFoodList($('foodSearchInput').value);
+    showToast(`「${item.name}」をまとめてトレイに追加しました`, 'success');
+  }
+
+  function updateBatchTrayQty(index, delta) {
+    const item = state.batchTray[index];
+    if (!item) return;
+    item.qty += delta;
+    if (item.qty <= 0) {
+      state.batchTray.splice(index, 1);
+    }
+    renderBatchTray();
+    renderQuickFoodList($('foodSearchInput').value);
+  }
+
+  function clearBatchTray() {
+    state.batchTray = [];
+    renderBatchTray();
+    renderQuickFoodList($('foodSearchInput').value);
+  }
+
+  function renderBatchTray() {
+    const box = $('batchTrayBox');
+    if (!box) return;
+
+    const totalCount = state.batchTray.reduce((s, it) => s + it.qty, 0);
+    if (state.batchTray.length === 0) {
+      box.classList.add('hidden');
+      $('btnAnalyzeText').textContent = 'まとめて計算';
+      return;
+    }
+
+    const totals = state.batchTray.reduce(
+      (acc, it) => {
+        acc.kcal += it.kcal * it.qty;
+        acc.p += it.p * it.qty;
+        acc.f += it.f * it.qty;
+        acc.c += it.c * it.qty;
+        acc.fiber += it.fiber * it.qty;
+        return acc;
+      },
+      { kcal: 0, p: 0, f: 0, c: 0, fiber: 0 }
+    );
+
+    const r1 = (n) => Math.round(n * 10) / 10;
+    $('batchTrayTitle').textContent = `🍽 まとめてトレイ（${totalCount}品）`;
+    $('batchTrayKcal').textContent = `${Math.round(totals.kcal).toLocaleString()} kcal`;
+    $('batchTrayMacros').textContent = `合計 P:${r1(totals.p)}g ・ F:${r1(totals.f)}g ・ C:${r1(totals.c)}g`;
+    $('btnCalcBatchTray').textContent = `この${totalCount}品をまとめて計算`;
+    $('btnAnalyzeText').textContent = `まとめて計算（トレイ${totalCount}品含む）`;
+
+    $('batchTrayList').innerHTML = state.batchTray
       .map(
-        (f) => `
-      <button type="button" class="quick-food-item" data-food-id="${f.id}">
-        <span class="qf-name">${escapeHtml(f.name)}</span>
-        <span class="qf-meta">${f.kcal} kcal ・ P:${f.p} F:${f.f} C:${f.c} (${escapeHtml(f.unit)})</span>
-      </button>
+        (it, idx) => `
+      <div class="batch-tray-item">
+        <div class="tray-item-info">
+          <span class="tray-item-name">${escapeHtml(it.name)}</span>
+          <span class="tray-item-kcal">${Math.round(it.kcal * it.qty)} kcal (P:${r1(it.p * it.qty)} F:${r1(it.f * it.qty)} C:${r1(it.c * it.qty)})</span>
+        </div>
+        <div class="tray-qty-ctrl">
+          <button type="button" class="tray-qty-btn" data-tray-dec="${idx}" title="1つ減らす">－</button>
+          <span class="tray-qty-val">${it.qty}</span>
+          <button type="button" class="tray-qty-btn" data-tray-inc="${idx}" title="1つ増やす">＋</button>
+          <button type="button" class="tray-qty-btn del" data-tray-del="${idx}" title="削除">✕</button>
+        </div>
+      </div>
     `
       )
       .join('');
+
+    box.classList.remove('hidden');
+  }
+
+  function calculateBatchTray(extraResult) {
+    const r1 = (n) => Math.round(n * 10) / 10;
+    const combinedItems = state.batchTray.map((it) => ({
+      name: it.qty > 1 ? `${it.name} ×${it.qty}` : it.name,
+      kcal: Math.round(it.kcal * it.qty),
+      p: r1(it.p * it.qty),
+      f: r1(it.f * it.qty),
+      c: r1(it.c * it.qty),
+      fiber: r1(it.fiber * it.qty)
+    }));
+
+    if (extraResult) {
+      if (extraResult.items && extraResult.items.length > 0) {
+        extraResult.items.forEach((it) => {
+          combinedItems.push({
+            name: it.name,
+            kcal: Math.round(Number(it.kcal) || 0),
+            p: r1(Number(it.p) || 0),
+            f: r1(Number(it.f) || 0),
+            c: r1(Number(it.c) || 0),
+            fiber: r1(Number(it.fiber) || 0)
+          });
+        });
+      } else {
+        combinedItems.push({
+          name: extraResult.name,
+          kcal: Math.round(Number(extraResult.kcal) || 0),
+          p: r1(Number(extraResult.p) || 0),
+          f: r1(Number(extraResult.f) || 0),
+          c: r1(Number(extraResult.c) || 0),
+          fiber: r1(Number(extraResult.fiber) || 0)
+        });
+      }
+    }
+
+    if (combinedItems.length === 0) {
+      showToast('まとめてトレイに品目がありません', 'error');
+      return;
+    }
+
+    const totals = combinedItems.reduce(
+      (acc, it) => {
+        acc.kcal += it.kcal;
+        acc.p += it.p;
+        acc.f += it.f;
+        acc.c += it.c;
+        acc.fiber += it.fiber;
+        return acc;
+      },
+      { kcal: 0, p: 0, f: 0, c: 0, fiber: 0 }
+    );
+
+    const summaryName =
+      combinedItems.length === 1
+        ? combinedItems[0].name
+        : combinedItems.map((i) => i.name.split('（')[0]).join('＋');
+
+    openDraft(
+      {
+        name: summaryName,
+        kcal: Math.round(totals.kcal),
+        p: r1(totals.p),
+        f: r1(totals.f),
+        c: r1(totals.c),
+        fiber: r1(totals.fiber),
+        items: combinedItems,
+        comment: `${combinedItems.length}品目をまとめて合計計算しました！このまま1食として記録できます。`,
+        mode: extraResult && extraResult.mode === 'gemini' ? 'gemini' : 'local-db'
+      },
+      { fromTray: true }
+    );
   }
 
   function renderOnlineFoodResults(items, query, hasAiKey) {
@@ -550,13 +936,16 @@
           ? `<img class="online-food-thumb" src="${item.image}" alt="" loading="lazy" />`
           : `<div class="online-food-thumb-fallback">${isAi ? '✨' : '🛒'}</div>`;
         return `
-          <button type="button" class="online-food-item" data-online-idx="${idx}">
-            ${thumb}
-            <div class="online-food-info">
-              <span class="qf-name">${escapeHtml(item.name)}</span>
-              <span class="qf-meta"><strong>${item.kcal} kcal</strong> (${escapeHtml(item.unit)}) ・ P:${item.p}g F:${item.f}g C:${item.c}g</span>
-            </div>
-          </button>
+          <div class="online-food-row">
+            <button type="button" class="online-food-item" data-online-idx="${idx}">
+              ${thumb}
+              <div class="online-food-info">
+                <span class="qf-name">${escapeHtml(item.name)}</span>
+                <span class="qf-meta"><strong>${item.kcal} kcal</strong> (${escapeHtml(item.unit)}) ・ P:${item.p}g F:${item.f}g C:${item.c}g</span>
+              </div>
+            </button>
+            <button type="button" class="online-tray-add-btn" data-online-tray-idx="${idx}" title="まとめてトレイに追加">＋</button>
+          </div>
         `;
       })
       .join('');
@@ -665,7 +1054,7 @@
   function isRiceBowlOrSetMeal(name) {
     if (!name) return false;
     if (/冷凍|ワントレー|ガッツリ飯|よくばり|パックごはん|レトルト|おにぎり|おむすび/.test(name)) return false;
-    return /白ごはん|玄米ごはん|牛丼|親子丼|かつ丼|海鮮丼|鉄火丼|天丼|うな丼|うな重|チャーシュー丼|カレーライス|ハヤシライス|オムライス|定食|卵かけごはん|納豆ごはん/.test(name);
+    return /白ごはん|玄米ごはん|牛丼|豚丼|親子丼|かつ丼|海鮮丼|鉄火丼|天丼|中華丼|うな丼|うな重|チャーシュー丼|天津飯|ビビンバ|タコライス|ガパオライス|カレーライス|ポークカレー|カツカレー|ハヤシライス|オムライス|定食|のり弁当|幕の内弁当|卵かけごはん|納豆ごはん/.test(name);
   }
 
   function resetRiceCustomUi() {
@@ -687,8 +1076,8 @@
       // 替玉・トッピング単品・チャーハン単体は除外し、麺本体のみ対象
       return !/替玉|和え玉|トッピング|大盛り追加|チャーハン|チャーシュー丼/.test(name || '');
     }
-    return /ラーメン|らーめん|中華そば|つけ麺|つけめん|まぜそば|油そば|タンメン|担々麺|ちゃんぽん|肉そば|煮干しそば|二郎|家系|山岡家|一蘭|天下一品|一風堂|来来亭|魁力屋|蒙古タンメン|北極/.test(name || '') &&
-      !/替玉|和え玉|トッピング|大盛り追加|チャーハン|チャーシュー丼/.test(name || '');
+    return /ラーメン|らーめん|中華そば|つけ麺|つけめん|まぜそば|油そば|タンメン|担々麺|ちゃんぽん|肉そば|煮干しそば|広東麺|酸辣湯麺|サンマーメン|もやしそば|麻婆麺|二郎|家系|山岡家|一蘭|天下一品|一風堂|来来亭|魁力屋|蒙古タンメン|北極|神座|ずんどう屋|AFURI|花月嵐|町田商店|ラーメンショップ/.test(name || '') &&
+      !/替玉|和え玉|トッピング|大盛り追加|チャーハン|チャーシュー丼|カップ麺|袋麺|カップヌードル|ベビースター/.test(name || '');
   }
 
   function resetRamenCustomUi() {
@@ -846,6 +1235,7 @@
   function openDraft(data, opts) {
     const o = opts || {};
     state.editingMealId = o.editingMealId || null;
+    state.draftFromTray = Boolean(o.fromTray);
     state.draftSource = data.mode || o.source || 'manual';
     state.draftItems = data.items || [];
     state.draftComment = data.comment || '';
@@ -905,6 +1295,10 @@
     $('draftModeBadge').textContent = badgeMap[state.draftSource] || '計算結果';
     $('draftFormTitle').textContent = state.editingMealId ? '記録を修正して更新' : '内容を確認して記録';
     $('btnSaveMealLabel').textContent = state.editingMealId ? '変更を保存する' : 'この食事を記録する';
+    const addToTrayBtn = $('btnAddDraftToTray');
+    if (addToTrayBtn) {
+      addToTrayBtn.classList.toggle('hidden', Boolean(state.editingMealId || state.draftFromTray));
+    }
 
     // バーコード記憶チェックボックス表示制御
     state.pendingBarcode = o.barcode || data.barcode || null;
@@ -956,6 +1350,7 @@
     state.pendingBarcode = null;
     state.draftBase = null;
     state.draftItems = [];
+    state.draftFromTray = false;
   }
 
   function setAnalyzing(isLoading, title) {
@@ -994,12 +1389,90 @@
     if (idle) idle.classList.remove('hidden');
   }
 
+  function switchLogMode(mode, subTab) {
+    const nextMode = mode === 'exercise' ? 'exercise' : 'meal';
+    if (state.logMode === 'meal' && nextMode === 'exercise') {
+      stopBarcodeCameraUi();
+      closeDraft();
+    }
+    state.logMode = nextMode;
+
+    document.querySelectorAll('[data-log-mode]').forEach((btn) => {
+      const active = btn.dataset.logMode === nextMode;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-selected', String(active));
+    });
+
+    const isEx = nextMode === 'exercise';
+    if ($('mealSubTabs')) $('mealSubTabs').classList.toggle('hidden', isEx);
+    if ($('exerciseSubTabs')) $('exerciseSubTabs').classList.toggle('hidden', !isEx);
+    if ($('loggerSubtitle')) {
+      $('loggerSubtitle').textContent = isEx
+        ? '種目・歩数・スクショ・ファイルから消費カロリーを自動計算します'
+        : '写真を撮る・検索・バーコードから栄養素を自動計算します';
+    }
+
+    if (isEx) {
+      $('panelPhoto').classList.add('hidden');
+      $('panelText').classList.add('hidden');
+      $('panelBarcode').classList.add('hidden');
+      $('panelManual').classList.add('hidden');
+      if ($('panelExercise')) $('panelExercise').classList.remove('hidden');
+      switchExerciseSubTab(subTab || state.exSubTab || 'preset');
+    } else {
+      if ($('panelExercise')) $('panelExercise').classList.add('hidden');
+      switchInputTab(subTab || state.inputTab || 'photo');
+    }
+  }
+
+  function switchExerciseSubTab(subName) {
+    const tab = ['preset', 'steps', 'shot', 'file'].includes(subName) ? subName : 'preset';
+    state.exSubTab = tab;
+    document.querySelectorAll('[data-ex-subtab]').forEach((btn) => {
+      const active = btn.dataset.exSubtab === tab;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-selected', String(active));
+    });
+
+    if ($('exSubPanePreset')) $('exSubPanePreset').classList.toggle('hidden', tab !== 'preset');
+    if ($('exSubPaneSteps')) $('exSubPaneSteps').classList.toggle('hidden', tab !== 'steps');
+    if ($('exSubPaneShot')) $('exSubPaneShot').classList.toggle('hidden', tab !== 'shot');
+    if ($('exSubPaneFile')) $('exSubPaneFile').classList.toggle('hidden', tab !== 'file');
+    // 歩数・kcalタブは専用ボタンで1タップ反映できるため下の汎用フォームを隠して迷いをなくす
+    if ($('exerciseForm')) $('exerciseForm').classList.toggle('hidden', tab === 'steps');
+
+    if ($('exTime') && !$('exTime').value) {
+      $('exTime').value = new Date().toTimeString().slice(0, 5);
+    }
+    if (tab === 'preset') {
+      renderExerciseQuickList($('exerciseSearchInput') ? $('exerciseSearchInput').value : '');
+    }
+  }
+
   function switchInputTab(tabName) {
+    if (tabName === 'exercise') {
+      switchLogMode('exercise');
+      return;
+    }
+    if (state.logMode !== 'meal') {
+      state.logMode = 'meal';
+      document.querySelectorAll('[data-log-mode]').forEach((btn) => {
+        const active = btn.dataset.logMode === 'meal';
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-selected', String(active));
+      });
+      if ($('mealSubTabs')) $('mealSubTabs').classList.remove('hidden');
+      if ($('exerciseSubTabs')) $('exerciseSubTabs').classList.add('hidden');
+      if ($('panelExercise')) $('panelExercise').classList.add('hidden');
+      if ($('loggerSubtitle')) {
+        $('loggerSubtitle').textContent = '写真を撮る・検索・バーコードから栄養素を自動計算します';
+      }
+    }
     if (state.inputTab === 'barcode' && tabName !== 'barcode') {
       stopBarcodeCameraUi();
     }
     state.inputTab = tabName;
-    document.querySelectorAll('.seg-tab').forEach((btn) => {
+    document.querySelectorAll('[data-input-tab]').forEach((btn) => {
       const active = btn.dataset.inputTab === tabName;
       btn.classList.toggle('active', active);
       btn.setAttribute('aria-selected', String(active));
@@ -1092,9 +1565,15 @@
       }
     });
 
-    // 入力タブ切替
-    document.querySelectorAll('.seg-tab').forEach((btn) => {
+    // 1段目: 食事 / 運動 大カテゴリ切替 & 2段目: 各サブタブ切替
+    document.querySelectorAll('[data-log-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => switchLogMode(btn.dataset.logMode));
+    });
+    document.querySelectorAll('[data-input-tab]').forEach((btn) => {
       btn.addEventListener('click', () => switchInputTab(btn.dataset.inputTab));
+    });
+    document.querySelectorAll('[data-ex-subtab]').forEach((btn) => {
+      btn.addEventListener('click', () => switchExerciseSubTab(btn.dataset.exSubtab));
     });
 
     // 写真選択（カメラ撮影 & アルバム選択）& ドラッグ＆ドロップ
@@ -1197,18 +1676,27 @@
       });
     });
 
-    // テキスト自然文解析
+    // テキスト自然文解析 & まとめてトレイ合算
     async function triggerTextAnalyze() {
       const text = $('mealTextInput').value.trim();
-      if (!text) {
-        showToast('食べたものを入力してください', 'error');
+      const hasTray = state.batchTray.length > 0;
+      if (!text && !hasTray) {
+        showToast('上のリストの「＋」で品目を選ぶか、食べたものを入力してください', 'error');
+        return;
+      }
+      if (!text && hasTray) {
+        calculateBatchTray();
         return;
       }
       const settings = NS.Storage.getSettings();
       setAnalyzing(true, settings.geminiApiKey ? 'Gemini AIが食事内容を計算中...' : '食品データベースから自動計算中...');
       try {
         const res = await NS.AIService.analyzeMealText(text, settings);
-        openDraft(res);
+        if (hasTray) {
+          calculateBatchTray(res);
+        } else {
+          openDraft(res);
+        }
       } catch (err) {
         showToast(err.message || '解析に失敗しました', 'error');
       } finally {
@@ -1217,6 +1705,62 @@
     }
 
     $('btnAnalyzeText').addEventListener('click', triggerTextAnalyze);
+    $('btnCalcBatchTray').addEventListener('click', () => {
+      const text = $('mealTextInput').value.trim();
+      if (text) {
+        triggerTextAnalyze();
+      } else {
+        calculateBatchTray();
+      }
+    });
+    $('btnClearBatchTray').addEventListener('click', () => {
+      clearBatchTray();
+      showToast('まとめてトレイをクリアしました');
+    });
+    $('batchTrayList').addEventListener('click', (e) => {
+      const inc = e.target.closest('[data-tray-inc]');
+      if (inc) {
+        updateBatchTrayQty(Number(inc.dataset.trayInc), 1);
+        return;
+      }
+      const dec = e.target.closest('[data-tray-dec]');
+      if (dec) {
+        updateBatchTrayQty(Number(dec.dataset.trayDec), -1);
+        return;
+      }
+      const del = e.target.closest('[data-tray-del]');
+      if (del) {
+        const idx = Number(del.dataset.trayDel);
+        state.batchTray.splice(idx, 1);
+        renderBatchTray();
+        renderQuickFoodList($('foodSearchInput').value);
+      }
+    });
+    $('btnAddDraftToTray').addEventListener('click', () => {
+      const name = $('draftName').value.trim() || '食事';
+      const kcal = Number($('draftKcal').value) || 0;
+      const p = Number($('draftP').value) || 0;
+      const f = Number($('draftF').value) || 0;
+      const c = Number($('draftC').value) || 0;
+      const fiber = Number($('draftFiber').value) || 0;
+      if (state.pendingBarcode && $('chkSaveBarcode') && $('chkSaveBarcode').checked) {
+        NS.Storage.saveCustomBarcode(state.pendingBarcode, { name, kcal, p, f, c, fiber });
+      }
+      addToBatchTray({
+        trayKey: `draft:${name}:${Math.round(kcal)}`,
+        name,
+        kcal,
+        p,
+        f,
+        c,
+        fiber,
+        qty: 1
+      });
+      closeDraft();
+      switchInputTab('text');
+      const trayBox = $('batchTrayBox');
+      if (trayBox) trayBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    });
     $('mealTextInput').addEventListener('keydown', (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
         e.preventDefault();
@@ -1285,6 +1829,23 @@
       const manualBtn = e.target.closest('[data-quick-manual]');
       if (manualBtn) {
         openDraft({ name: manualBtn.dataset.quickManual, kcal: 0, p: 0, f: 0, c: 0, fiber: 0, mode: 'manual' });
+        return;
+      }
+      const trayBtn = e.target.closest('[data-online-tray-idx]');
+      if (trayBtn) {
+        const item = state.onlineResults[Number(trayBtn.dataset.onlineTrayIdx)];
+        if (!item) return;
+        addToBatchTray({
+          trayKey: `online:${item.code || item.name}`,
+          name: item.name,
+          kcal: item.kcal,
+          p: item.p,
+          f: item.f,
+          c: item.c,
+          fiber: item.fiber || 0,
+          unit: item.unit || '1食',
+          qty: 1
+        });
         return;
       }
       const btn = e.target.closest('[data-online-idx]');
@@ -1422,6 +1983,23 @@
       }
       if (e.target.closest('#btnInlineManualEntry')) {
         openDraft({ name: $('foodSearchInput').value.trim(), kcal: 0, p: 0, f: 0, c: 0, fiber: 0, mode: 'manual' });
+        return;
+      }
+      const trayAddBtn = e.target.closest('[data-tray-add-id]');
+      if (trayAddBtn) {
+        const food = NS.FOOD_DB.find((f) => f.id === trayAddBtn.dataset.trayAddId);
+        if (!food) return;
+        addToBatchTray({
+          trayKey: food.id,
+          name: food.name,
+          kcal: food.kcal,
+          p: food.p,
+          f: food.f,
+          c: food.c,
+          fiber: food.fiber || 0,
+          unit: food.unit,
+          qty: 1
+        });
         return;
       }
       const itemBtn = e.target.closest('[data-food-id]');
@@ -1606,6 +2184,9 @@
         clearPhotoSelection();
         $('photoHintInput').value = '';
         $('mealTextInput').value = '';
+        if (state.draftFromTray) {
+          clearBatchTray();
+        }
       }
 
       state.customAiRec = null;
@@ -1642,6 +2223,316 @@
         }
       }
     });
+
+    // 運動・ストレッチ関連イベント
+    if ($('btnQuickLogMeal')) {
+      $('btnQuickLogMeal').addEventListener('click', jumpToMealLogger);
+    }
+    if ($('btnQuickLogExercise')) {
+      $('btnQuickLogExercise').addEventListener('click', () => jumpToExerciseLogger('preset'));
+    }
+    if ($('btnAddExerciseFromTimeline')) {
+      $('btnAddExerciseFromTimeline').addEventListener('click', () => jumpToExerciseLogger('preset'));
+    }
+
+    function updateStepsEstimatePreview() {
+      const steps = Math.max(0, Math.round(Number($('exSyncSteps').value) || 0));
+      const directKcal = Math.max(0, Math.round(Number($('exSyncDirectKcal').value) || 0));
+      const estEl = $('exSyncStepsEst');
+      if (!estEl) return;
+      if (steps <= 0 && directKcal <= 0) {
+        estEl.textContent = '歩数を入れると距離・時間・消費kcalを自動計算します（同日再入力で上書き更新）';
+        return;
+      }
+      const profile = NS.Storage.getProfile();
+      const est = NS.Exercise.calculateStepsBurn(steps, profile.weight || 56, profile.height || 162);
+      const useKcal = directKcal > 0 ? directKcal : est.kcal;
+      if (steps > 0) {
+        estEl.textContent = `目安：約 ${est.distanceKm}km / ${est.minutes}分 ・ 反映カロリー -${useKcal} kcal${directKcal > 0 ? '（アプリ表示値優先）' : `（体重${profile.weight || 56}kgから自動計算）`}`;
+      } else {
+        estEl.textContent = `アプリ表示の活動カロリー -${useKcal} kcal をそのまま反映します`;
+      }
+    }
+
+    if ($('exStepsQuickRow')) {
+      $('exStepsQuickRow').addEventListener('click', (e) => {
+        const chip = e.target.closest('[data-steps]');
+        if (!chip) return;
+        $('exSyncSteps').value = chip.dataset.steps;
+        updateStepsEstimatePreview();
+      });
+    }
+    if ($('exSyncSteps')) $('exSyncSteps').addEventListener('input', updateStepsEstimatePreview);
+    if ($('exSyncDirectKcal')) $('exSyncDirectKcal').addEventListener('input', updateStepsEstimatePreview);
+
+    if ($('btnSaveStepsSync')) {
+      $('btnSaveStepsSync').addEventListener('click', () => {
+        const steps = Math.max(0, Math.round(Number($('exSyncSteps').value) || 0));
+        const directKcal = Math.max(0, Math.round(Number($('exSyncDirectKcal').value) || 0));
+        if (steps <= 0 && directKcal <= 0) {
+          showToast('歩数またはアプリ表示の消費kcalを入力してください', 'error');
+          return;
+        }
+        const profile = NS.Storage.getProfile();
+        const est = NS.Exercise.calculateStepsBurn(steps, profile.weight || 56, profile.height || 162);
+        const kcal = directKcal > 0 ? directKcal : est.kcal;
+        const minutes = steps > 0 ? est.minutes : Math.max(10, Math.round(kcal / 5));
+        const title =
+          steps > 0
+            ? `歩数・活動記録（${steps.toLocaleString()}歩）`
+            : 'ヘルスケア活動カロリー（Huawei / Google Fit）';
+        const memoParts = ['Huawei / Google Fit取込'];
+        if (steps > 0) memoParts.push(`約${est.distanceKm}km`);
+        if (directKcal > 0) memoParts.push('アプリ表示kcal使用');
+
+        const { updated } = NS.Storage.upsertDailyStepsExercise(state.selectedDate, {
+          name: title,
+          category: '有酸素・歩行',
+          icon: '👟',
+          minutes,
+          mets: 3.0,
+          kcal,
+          memo: memoParts.join(' ・ ')
+        });
+
+        state.customAiRec = null;
+        renderAll();
+        showToast(
+          updated
+            ? `今日の歩数記録を -${kcal}kcal に上書き更新しました！`
+            : `「${title}」(-${kcal}kcal) を反映しました！`,
+          'success'
+        );
+      });
+    }
+
+    // 画面スクショ選択 & AI読取
+    if ($('btnPickExScreenshot')) {
+      $('btnPickExScreenshot').addEventListener('click', () => $('exScreenshotInput').click());
+    }
+    if ($('exScreenshotInput')) {
+      $('exScreenshotInput').addEventListener('change', async (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        try {
+          const dataUrl = await compressImageFile(file);
+          state.exScreenshotDataUrl = dataUrl;
+          $('exShotPreviewImg').src = dataUrl;
+          $('exShotPreviewWrap').classList.remove('hidden');
+          $('btnAnalyzeExScreenshot').classList.remove('hidden');
+          $('btnClearExScreenshot').classList.remove('hidden');
+        } catch (err) {
+          showToast(err.message || '画像の読み込みに失敗しました', 'error');
+        } finally {
+          e.target.value = '';
+        }
+      });
+    }
+    if ($('btnClearExScreenshot')) {
+      $('btnClearExScreenshot').addEventListener('click', () => {
+        state.exScreenshotDataUrl = null;
+        $('exShotPreviewImg').src = '';
+        $('exShotPreviewWrap').classList.add('hidden');
+        $('btnAnalyzeExScreenshot').classList.add('hidden');
+        $('btnClearExScreenshot').classList.add('hidden');
+      });
+    }
+    if ($('btnAnalyzeExScreenshot')) {
+      $('btnAnalyzeExScreenshot').addEventListener('click', async () => {
+        if (!state.exScreenshotDataUrl) {
+          showToast('先にスクリーンショットを選択してください', 'error');
+          return;
+        }
+        const btn = $('btnAnalyzeExScreenshot');
+        btn.disabled = true;
+        btn.textContent = '読取中...';
+        try {
+          const profile = NS.Storage.getProfile();
+          const settings = NS.Storage.getSettings();
+          const res = await NS.AIService.analyzeExerciseScreenshot(state.exScreenshotDataUrl, profile, settings);
+          state.selectedExercise = null;
+          state.editingExerciseId = null;
+          $('exName').value = res.name;
+          $('exMinutes').value = res.minutes || 30;
+          $('exKcal').value = res.kcal || 0;
+          $('exMemo').value = res.memo || '';
+          if (!$('exTime').value) $('exTime').value = new Date().toTimeString().slice(0, 5);
+          $('exCalcNote').textContent = res.needsManualInput
+            ? '【デモモード】上のスクショを見ながら消費kcalと時間を入力して記録してください（AI設定でGemini APIキーを入れると自動読取になります）'
+            : `✨ ${res.sourceApp || 'ヘルスケア'}のスクショから自動読取しました（歩数: ${res.steps ? res.steps.toLocaleString() + '歩' : '記載なし'}）。確認して記録できます！`;
+          $('exerciseForm').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          showToast(
+            res.needsManualInput
+              ? 'スクショをセットしました。下の消費kcal欄に数字を入れて記録できます'
+              : `スクショから「${res.name}」(-${res.kcal}kcal) を読み取りました！`,
+            'success'
+          );
+        } catch (err) {
+          showToast(err.message || 'スクショの読み取りに失敗しました', 'error');
+        } finally {
+          btn.disabled = false;
+          btn.textContent = '✨ スクショから読取';
+        }
+      });
+    }
+
+    // GPX / TCX / CSV ワークアウトファイル取込
+    if ($('btnPickExFile')) {
+      $('btnPickExFile').addEventListener('click', () => $('exFileImportInput').click());
+    }
+    if ($('exFileImportInput')) {
+      $('exFileImportInput').addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const profile = NS.Storage.getProfile();
+            const parsed = NS.Exercise.parseWorkoutFile(file.name, reader.result, profile.weight || 56);
+            state.selectedExercise = {
+              id: null,
+              name: parsed.name,
+              category: parsed.category,
+              icon: parsed.icon,
+              mets: parsed.mets
+            };
+            state.editingExerciseId = null;
+            $('exName').value = parsed.name;
+            $('exMinutes').value = parsed.minutes;
+            $('exKcal').value = parsed.kcal;
+            $('exMemo').value = parsed.memo;
+            if (parsed.time) $('exTime').value = parsed.time;
+            $('exCalcNote').textContent = `📂 ファイル「${file.name}」から読み取りました（${parsed.minutes}分 / -${parsed.kcal}kcal）。内容を確認して記録できます。`;
+            document.querySelectorAll('.ex-dur-chip').forEach((c) => {
+              c.classList.toggle('active', c.dataset.exMin === String(parsed.minutes));
+            });
+            $('exerciseForm').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            showToast(`「${parsed.name}」(-${parsed.kcal}kcal) を読み込みました！`, 'success');
+          } catch (err) {
+            showToast(err.message || 'ファイルの解析に失敗しました', 'error');
+          }
+        };
+        reader.readAsText(file);
+        e.target.value = '';
+      });
+    }
+    if ($('exerciseSearchInput')) {
+      $('exerciseSearchInput').addEventListener('input', (e) => {
+        renderExerciseQuickList(e.target.value);
+      });
+    }
+    if ($('exerciseCategoryPills')) {
+      $('exerciseCategoryPills').addEventListener('click', (e) => {
+        const pill = e.target.closest('[data-ex-cat]');
+        if (!pill) return;
+        state.exerciseCategory = pill.dataset.exCat;
+        document.querySelectorAll('.ex-cat-pill').forEach((p) => p.classList.remove('active'));
+        pill.classList.add('active');
+        renderExerciseQuickList($('exerciseSearchInput') ? $('exerciseSearchInput').value : '');
+      });
+    }
+    if ($('exerciseQuickList')) {
+      $('exerciseQuickList').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-exercise-id]');
+        if (!btn) return;
+        const ex = (NS.EXERCISE_DB || []).find((x) => x.id === btn.dataset.exerciseId);
+        if (ex) selectExercisePreset(ex);
+      });
+    }
+    if ($('exDurationChips')) {
+      $('exDurationChips').addEventListener('click', (e) => {
+        const chip = e.target.closest('[data-ex-min]');
+        if (!chip) return;
+        $('exMinutes').value = chip.dataset.exMin;
+        document.querySelectorAll('.ex-dur-chip').forEach((c) => c.classList.remove('active'));
+        chip.classList.add('active');
+        recalcExerciseKcal();
+      });
+    }
+    if ($('exMinutes')) {
+      $('exMinutes').addEventListener('input', () => {
+        const val = $('exMinutes').value;
+        document.querySelectorAll('.ex-dur-chip').forEach((c) => {
+          c.classList.toggle('active', c.dataset.exMin === String(val));
+        });
+        recalcExerciseKcal();
+      });
+    }
+    if ($('btnResetExerciseForm')) {
+      $('btnResetExerciseForm').addEventListener('click', resetExerciseForm);
+    }
+    if ($('exerciseForm')) {
+      $('exerciseForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const name = $('exName').value.trim();
+        const minutes = Math.max(1, Math.round(Number($('exMinutes').value) || 0));
+        const kcal = Math.max(0, Math.round(Number($('exKcal').value) || 0));
+        if (!name) {
+          showToast('運動・ストレッチ名を入力してください', 'error');
+          return;
+        }
+        const payload = {
+          date: state.selectedDate,
+          time: $('exTime').value || new Date().toTimeString().slice(0, 5),
+          name,
+          minutes,
+          kcal,
+          mets: state.selectedExercise ? state.selectedExercise.mets : 0,
+          category: state.selectedExercise ? state.selectedExercise.category : 'カスタム運動',
+          icon: state.selectedExercise ? state.selectedExercise.icon : '🏃',
+          memo: $('exMemo').value.trim()
+        };
+
+        if (state.editingExerciseId) {
+          NS.Storage.updateExercise(state.editingExerciseId, payload);
+          showToast('運動記録を更新しました！', 'success');
+        } else {
+          NS.Storage.addExercise(payload);
+          showToast(`「${payload.name}」(-${payload.kcal}kcal) を記録しました！`, 'success');
+        }
+        state.customAiRec = null;
+        resetExerciseForm();
+        renderAll();
+        if (window.innerWidth <= 640) setMobileTab('home');
+      });
+    }
+    if ($('exerciseTimelineList')) {
+      $('exerciseTimelineList').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-ex-action]');
+        if (!btn) return;
+        const action = btn.dataset.exAction;
+        const id = btn.dataset.exId;
+        const ex = NS.Storage.getExercisesByDate(state.selectedDate).find((x) => x.id === id);
+        if (!ex) return;
+
+        if (action === 'edit') {
+          state.editingExerciseId = ex.id;
+          state.selectedExercise =
+            (NS.EXERCISE_DB || []).find((d) => d.name === ex.name) ||
+            (ex.mets ? { id: null, name: ex.name, category: ex.category, icon: ex.icon, mets: ex.mets } : null);
+          if (window.innerWidth <= 640) setMobileTab('log');
+          switchLogMode('exercise', 'preset');
+          $('exName').value = ex.name;
+          $('exMinutes').value = ex.minutes || 30;
+          $('exTime').value = ex.time || '';
+          $('exKcal').value = ex.kcal || 0;
+          $('exMemo').value = ex.memo || '';
+          $('exFormTitle').textContent = '運動記録を修正して更新';
+          $('btnSaveExerciseLabel').textContent = '変更を保存する';
+          document.querySelectorAll('.ex-dur-chip').forEach((c) => {
+            c.classList.toggle('active', c.dataset.exMin === String(ex.minutes));
+          });
+          $('exerciseForm').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        } else if (action === 'delete') {
+          if (confirm(`「${ex.name}」の運動記録を削除しますか？`)) {
+            NS.Storage.deleteExercise(id);
+            state.customAiRec = null;
+            showToast('運動記録を削除しました');
+            renderAll();
+          }
+        }
+      });
+    }
 
     // サンプルデータ読込
     $('btnLoadSample').addEventListener('click', () => {
@@ -1912,7 +2803,7 @@
     if (tab && ['home', 'log', 'recommend', 'stats'].includes(tab)) {
       setMobileTab(tab);
     }
-    if (mode && ['photo', 'text', 'barcode', 'manual'].includes(mode)) {
+    if (mode && ['photo', 'text', 'barcode', 'manual', 'exercise'].includes(mode)) {
       switchInputTab(mode);
     }
   }
@@ -1924,6 +2815,8 @@
     document.body.classList.add('mobile-tab-home');
     renderDemoSampleChips();
     renderQuickFoodList('');
+    if ($('exTime')) $('exTime').value = new Date().toTimeString().slice(0, 5);
+    renderExerciseQuickList('');
     bindEvents();
     setupPwa();
     renderAll();

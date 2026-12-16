@@ -86,9 +86,9 @@ window.NutriSnap = window.NutriSnap || {};
   }
 
   /**
-   * 1日の食事サマリー計算
+   * 1日の食事＆運動サマリー計算（食事別集計・運動消費別集計・合算実質カロリー）
    */
-  function summarizeDay(meals, targets) {
+  function summarizeDay(meals, targets, exercises) {
     const consumed = (meals || []).reduce(
       (acc, m) => {
         acc.kcal += Number(m.kcal) || 0;
@@ -107,8 +107,24 @@ window.NutriSnap = window.NutriSnap || {};
     consumed.c = Math.round(consumed.c * 10) / 10;
     consumed.fiber = Math.round(consumed.fiber * 10) / 10;
 
+    const burned = (exercises || []).reduce(
+      (acc, ex) => {
+        acc.kcal += Number(ex.kcal) || 0;
+        acc.minutes += Number(ex.minutes) || 0;
+        acc.count += 1;
+        return acc;
+      },
+      { kcal: 0, minutes: 0, count: 0 }
+    );
+    burned.kcal = Math.round(burned.kcal);
+    burned.minutes = Math.round(burned.minutes);
+
+    // 合算（実質カロリー = 食事摂取 - 運動消費）
+    const netKcal = consumed.kcal - burned.kcal;
+
     const remaining = {
-      kcal: Math.round(targets.kcal - consumed.kcal),
+      kcal: Math.round(targets.kcal - netKcal),
+      mealOnlyKcal: Math.round(targets.kcal - consumed.kcal),
       p: Math.round((targets.p - consumed.p) * 10) / 10,
       f: Math.round((targets.f - consumed.f) * 10) / 10,
       c: Math.round((targets.c - consumed.c) * 10) / 10,
@@ -116,7 +132,8 @@ window.NutriSnap = window.NutriSnap || {};
     };
 
     const pct = {
-      kcal: targets.kcal > 0 ? Math.round((consumed.kcal / targets.kcal) * 100) : 0,
+      kcal: targets.kcal > 0 ? Math.round((Math.max(0, netKcal) / targets.kcal) * 100) : 0,
+      mealKcal: targets.kcal > 0 ? Math.round((consumed.kcal / targets.kcal) * 100) : 0,
       p: targets.p > 0 ? Math.round((consumed.p / targets.p) * 100) : 0,
       f: targets.f > 0 ? Math.round((consumed.f / targets.f) * 100) : 0,
       c: targets.c > 0 ? Math.round((consumed.c / targets.c) * 100) : 0,
@@ -135,6 +152,8 @@ window.NutriSnap = window.NutriSnap || {};
 
     return {
       consumed,
+      burned,
+      netKcal,
       targets,
       remaining,
       pct,
@@ -229,6 +248,10 @@ window.NutriSnap = window.NutriSnap || {};
       { key: 'c', label: '炭水化物', rem: summary.remaining.c, pct: summary.pct.c, unit: 'g' },
       { key: 'f', label: '脂質', rem: summary.remaining.f, pct: summary.pct.f, unit: 'g' }
     ].sort((a, b) => a.pct - b.pct);
+
+    if (summary.burned && summary.burned.kcal > 0) {
+      advice = `🔥 運動・ストレッチで -${summary.burned.kcal.toLocaleString()}kcal 消費したぶんを合算済みです！ ` + advice;
+    }
 
     return {
       level,

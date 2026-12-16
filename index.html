@@ -67,6 +67,26 @@
       </div>
     </header>
 
+    <!-- スマホ向け上部スティッキーナビゲーション（右下の外部バッジと被らない配置） -->
+    <nav class="mobile-bottom-nav" aria-label="モバイルナビゲーション">
+      <button class="mobile-nav-btn active" data-tab="home">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+        <span>ホーム</span>
+      </button>
+      <button class="mobile-nav-btn" data-tab="log">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
+        <span>記録する</span>
+      </button>
+      <button class="mobile-nav-btn" data-tab="recommend">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+        <span>おすすめ</span>
+      </button>
+      <button class="mobile-nav-btn" data-tab="stats">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+        <span>推移</span>
+      </button>
+    </nav>
+
     <!-- メインコンテンツ -->
     <main class="main-container">
       <!-- セクション1: 今日の栄養サマリー＆あとどれくらい食べられるか -->
@@ -102,6 +122,33 @@
           </div>
         </div>
 
+        <!-- 食事（摂取）・運動（消費）・合算（実質）の別表示＆合算バー -->
+        <div class="calorie-balance-strip" id="calorieBalanceStrip">
+          <div class="balance-tile meal-tile">
+            <div class="balance-tile-top">
+              <span class="balance-label">🍽 食事（摂取のみ）</span>
+              <button type="button" class="balance-add-meal-btn" id="btnQuickLogMeal">＋ 食事を記録</button>
+            </div>
+            <strong class="balance-val" id="balMealKcal">0 kcal</strong>
+            <span class="balance-sub" id="balMealSub">食事の合計</span>
+          </div>
+          <div class="balance-op" aria-hidden="true">−</div>
+          <div class="balance-tile exercise-tile">
+            <div class="balance-tile-top">
+              <span class="balance-label">🔥 運動・ストレッチ（消費）</span>
+              <button type="button" class="balance-add-ex-btn" id="btnQuickLogExercise">＋ 運動を記録</button>
+            </div>
+            <strong class="balance-val burned" id="balExerciseKcal">-0 kcal</strong>
+            <span class="balance-sub" id="balExerciseSub">0分・0件</span>
+          </div>
+          <div class="balance-op" aria-hidden="true">＝</div>
+          <div class="balance-tile net-tile">
+            <span class="balance-label">⚖️ 合算（実質カロリー）</span>
+            <strong class="balance-val net" id="balNetKcal">0 kcal</strong>
+            <span class="balance-sub" id="balNetSub">目標まで あと 1,850 kcal</span>
+          </div>
+        </div>
+
         <!-- あとどれくらい食べられる？直感ガイド -->
         <div class="allowance-guide" id="allowanceGuide">
           <!-- JSでレンダリング -->
@@ -112,32 +159,58 @@
       <div class="content-grid">
         <!-- 左カラム: 食事記録入力 + 今日のタイムライン -->
         <div class="left-column">
-          <!-- 食事を記録するカード -->
+          <!-- 記録するカード（1段目: 食事/運動 大切替 → 2段目: 各専用サブタブ） -->
           <section class="card logger-card" id="sectionLog" data-mobile-tab="log">
-            <div class="card-header">
+            <div class="card-header logger-card-header">
               <div>
-                <h2 class="card-title">食事を記録する</h2>
-                <p class="card-subtitle">写真を撮るか、食べたものを入力すると栄養素を自動計算します</p>
+                <h2 class="card-title">今日の記録をつける</h2>
+                <p class="card-subtitle" id="loggerSubtitle">写真を撮る・検索・バーコードから栄養素を自動計算します</p>
               </div>
             </div>
 
-            <!-- 入力方法切替タブ -->
-            <div class="segmented-tabs tabs-4" role="tablist">
-              <button class="seg-tab active" data-input-tab="photo" role="tab" aria-selected="true">
+            <!-- 1段目: 食事 / 運動 の大カテゴリ切替 -->
+            <div class="logger-mode-switch" id="loggerModeSwitch" role="tablist" aria-label="記録ジャンル">
+              <button type="button" class="mode-switch-btn meal active" data-log-mode="meal" role="tab" aria-selected="true">
+                <span>🍽 食事を記録</span>
+              </button>
+              <button type="button" class="mode-switch-btn exercise" data-log-mode="exercise" role="tab" aria-selected="false">
+                <span>🔥 運動を記録</span>
+              </button>
+            </div>
+
+            <!-- 2段目A: 食事専用の入力方法サブタブ -->
+            <div class="segmented-tabs tabs-4" id="mealSubTabs" role="tablist" aria-label="食事の入力方法">
+              <button type="button" class="seg-tab active" data-input-tab="photo" role="tab" aria-selected="true">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
                 <span>写真</span>
               </button>
-              <button class="seg-tab" data-input-tab="text" role="tab" aria-selected="false">
+              <button type="button" class="seg-tab" data-input-tab="text" role="tab" aria-selected="false">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
                 <span>検索・入力</span>
               </button>
-              <button class="seg-tab" data-input-tab="barcode" role="tab" aria-selected="false">
+              <button type="button" class="seg-tab" data-input-tab="barcode" role="tab" aria-selected="false">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5v14"/><path d="M7 5v14"/><path d="M11 5v14"/><path d="M16 5v14"/><path d="M20 5v14"/></svg>
                 <span>バーコード</span>
               </button>
-              <button class="seg-tab" data-input-tab="manual" role="tab" aria-selected="false">
+              <button type="button" class="seg-tab" data-input-tab="manual" role="tab" aria-selected="false">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/></svg>
                 <span>直接入力</span>
+              </button>
+            </div>
+
+            <!-- 2段目B: 運動専用の入力方法サブタブ -->
+            <div class="segmented-tabs tabs-4 ex-sub-tabs hidden" id="exerciseSubTabs" role="tablist" aria-label="運動の入力方法">
+              <button type="button" class="seg-tab ex-sub-tab active" data-ex-subtab="preset" role="tab" aria-selected="true">
+                <span>🏃 種目</span>
+              </button>
+              <button type="button" class="seg-tab ex-sub-tab" data-ex-subtab="steps" role="tab" aria-selected="false">
+                <span>👟 歩数</span>
+              </button>
+              <button type="button" class="seg-tab ex-sub-tab" data-ex-subtab="shot" role="tab" aria-selected="false">
+                <span>📸 スクショ</span>
+              </button>
+              <button type="button" class="seg-tab ex-sub-tab" data-ex-subtab="file" role="tab" aria-selected="false">
+                <span>📂 ファイル</span>
               </button>
             </div>
 
@@ -227,12 +300,28 @@
                 </div>
               </div>
 
+              <!-- 複数品目まとめてトレイ（＋ボタンで選択した品目がここに集まる） -->
+              <div class="batch-tray-box hidden" id="batchTrayBox">
+                <div class="batch-tray-header">
+                  <div class="batch-tray-title-wrap">
+                    <span class="batch-tray-title" id="batchTrayTitle">🍽 まとめてトレイ（0品）</span>
+                    <span class="batch-tray-kcal" id="batchTrayKcal">0 kcal</span>
+                  </div>
+                  <button type="button" class="text-btn" id="btnClearBatchTray">すべてクリア</button>
+                </div>
+                <div class="batch-tray-list" id="batchTrayList"></div>
+                <div class="batch-tray-footer">
+                  <span class="batch-tray-macros" id="batchTrayMacros">P: 0g ・ F: 0g ・ C: 0g</span>
+                  <button type="button" class="btn btn-primary btn-sm" id="btnCalcBatchTray">まとめて計算</button>
+                </div>
+              </div>
+
               <!-- 複数品目まとめて文章計算 -->
               <div class="text-analyze-box divider-top">
-                <span class="mini-label">複数品目をまとめて文章から計算：</span>
-                <textarea id="mealTextInput" class="text-area" rows="2" placeholder="食べたものを自由に入力（例：鮭おにぎり2個と味噌汁、ファミチキ1個）"></textarea>
+                <span class="mini-label">複数品目をまとめて計算（上の「＋」で選ぶか文章入力）：</span>
+                <textarea id="mealTextInput" class="text-area" rows="2" placeholder="例：鮭おにぎり2個と味噌汁、ファミチキ1個 ／ サーモン2皿、まぐろ1皿、玉子1皿"></textarea>
                 <div class="text-analyze-actions">
-                  <span class="hint-text" id="textAnalyzeHint">複数品目をまとめて自動で合計計算します</span>
+                  <span class="hint-text" id="textAnalyzeHint">上のリストの「＋」で複数選択、または文章入力して合計計算できます</span>
                   <button type="button" class="btn btn-primary btn-sm" id="btnAnalyzeText">まとめて計算</button>
                 </div>
               </div>
@@ -296,6 +385,149 @@
             <!-- タブ4: 直接入力の案内（下の共通編集フォームをすぐ開く） -->
             <div class="input-panel hidden" id="panelManual">
               <p class="manual-intro">料理名やパッケージ裏面の栄養成分表示をそのまま入力して記録できます。</p>
+            </div>
+
+            <!-- 運動・ストレッチパネル（運動モード時のみ表示） -->
+            <div class="input-panel hidden" id="panelExercise">
+              <!-- 運動サブ1: 種目から選ぶ -->
+              <div class="ex-sub-pane" id="exSubPanePreset">
+                <div class="search-input-wrap">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                  <input type="text" id="exerciseSearchInput" class="search-input" placeholder="運動・ストレッチを検索（例：ウォーキング、ストレッチ、ヨガ、筋トレ）" />
+                </div>
+
+                <div class="brand-filter-pills" id="exerciseCategoryPills">
+                  <button type="button" class="brand-pill ex-cat-pill active" data-ex-cat="すべて">すべて</button>
+                  <button type="button" class="brand-pill ex-cat-pill" data-ex-cat="ストレッチ・ヨガ">🧘 ストレッチ・ヨガ</button>
+                  <button type="button" class="brand-pill ex-cat-pill" data-ex-cat="有酸素・歩行">🚶 有酸素・歩行</button>
+                  <button type="button" class="brand-pill ex-cat-pill" data-ex-cat="筋トレ">💪 筋トレ</button>
+                  <button type="button" class="brand-pill ex-cat-pill" data-ex-cat="スポーツ">⚽ スポーツ</button>
+                  <button type="button" class="brand-pill ex-cat-pill" data-ex-cat="日常・家事">🏠 日常・家事</button>
+                </div>
+
+                <div class="exercise-quick-list" id="exerciseQuickList">
+                  <!-- JSでレンダリング -->
+                </div>
+              </div>
+
+              <!-- 運動サブ2: Huaweiヘルスケア / Google Fit 歩数・活動kcalクイック反映 -->
+              <div class="ex-sub-pane ex-sync-card hidden" id="exSubPaneSteps">
+                <div class="ex-sync-header">
+                  <span class="ex-sync-title">📱 Huaweiヘルスケア / Google Fit の歩数・消費kcalを反映</span>
+                </div>
+                <div class="ex-steps-quick-row" id="exStepsQuickRow">
+                  <button type="button" class="ex-step-chip" data-steps="3000">3,000歩</button>
+                  <button type="button" class="ex-step-chip" data-steps="5000">5,000歩</button>
+                  <button type="button" class="ex-step-chip" data-steps="8000">8,000歩</button>
+                  <button type="button" class="ex-step-chip" data-steps="10000">10,000歩</button>
+                </div>
+                <div class="ex-sync-inputs-row">
+                  <div class="form-field">
+                    <label for="exSyncSteps">今日の歩数（歩）</label>
+                    <input type="number" id="exSyncSteps" class="text-input" min="0" step="100" placeholder="例：8500" />
+                  </div>
+                  <div class="form-field">
+                    <label for="exSyncDirectKcal">アプリ表示の消費kcal（空欄なら自動計算）</label>
+                    <input type="number" id="exSyncDirectKcal" class="text-input" min="0" step="1" placeholder="例：280（任意）" />
+                  </div>
+                </div>
+                <div class="ex-sync-footer">
+                  <span class="ex-sync-est" id="exSyncStepsEst">歩数を入れると距離・時間・消費kcalを自動計算します（同日再入力で上書き更新）</span>
+                  <button type="button" class="btn btn-exercise btn-sm" id="btnSaveStepsSync" style="width:auto;">👟 今日の歩数を反映</button>
+                </div>
+              </div>
+
+              <!-- 運動サブ3: Huaweiヘルスケア / Google Fit 画面スクショ読込 -->
+              <div class="ex-sub-pane ex-sync-card hidden" id="exSubPaneShot">
+                <div class="ex-sync-header">
+                  <span class="ex-sync-title">📸 Huaweiヘルスケア / Google Fit の画面スクショから読込</span>
+                </div>
+                <input type="file" id="exScreenshotInput" accept="image/*" class="file-input-hidden" />
+                <div class="ex-shot-row">
+                  <button type="button" class="btn btn-secondary btn-sm" id="btnPickExScreenshot">🖼 スクショ画像を選ぶ</button>
+                  <button type="button" class="btn btn-exercise btn-sm hidden" id="btnAnalyzeExScreenshot" style="width:auto;">✨ スクショから読取</button>
+                  <button type="button" class="text-btn hidden" id="btnClearExScreenshot">消す</button>
+                </div>
+                <div class="ex-shot-preview hidden" id="exShotPreviewWrap">
+                  <img id="exShotPreviewImg" src="" alt="ヘルスケア画面スクショ" />
+                </div>
+                <p class="ex-sync-est" id="exShotHint">
+                  今日のサマリー画面のスクショを選ぶと、Gemini AIキー設定時は歩数・消費kcalを自動読取します（未設定時は画像を見ながら下のフォームに入力できます）。
+                </p>
+              </div>
+
+              <!-- 運動サブ4: GPX / TCX / CSV ワークアウトファイル取込 -->
+              <div class="ex-sub-pane ex-sync-card hidden" id="exSubPaneFile">
+                <div class="ex-sync-header">
+                  <span class="ex-sync-title">📂 GPX / TCX / CSV ワークアウトファイル取込</span>
+                </div>
+                <input type="file" id="exFileImportInput" accept=".gpx,.tcx,.csv,.xml,.txt" class="file-input-hidden" />
+                <div class="ex-shot-row">
+                  <button type="button" class="btn btn-secondary btn-sm" id="btnPickExFile">📂 GPX / TCX / CSV ファイルを選ぶ</button>
+                </div>
+                <p class="ex-sync-est" id="exFileHint">
+                  HuaweiヘルスケアやGoogle Fit（Takeout等）から書き出した <strong>.gpx / .tcx / .csv</strong> ファイルを読み込むと、距離・時間・消費kcalを自動計算して下のフォームにセットします。
+                </p>
+              </div>
+
+              <!-- 運動記録フォーム（種目・スクショ・ファイル時に表示、歩数モードでは隠してスッキリ表示） -->
+              <form class="exercise-form" id="exerciseForm">
+                <div class="exercise-form-header">
+                  <div class="draft-badge-row">
+                    <span class="draft-badge ex-badge">🔥 消費カロリー計算</span>
+                    <span class="draft-edit-title" id="exFormTitle">運動・ストレッチを記録</span>
+                  </div>
+                  <button type="button" class="text-btn" id="btnResetExerciseForm">クリア</button>
+                </div>
+
+                <div class="form-row">
+                  <div class="form-field flex-2">
+                    <label for="exName">運動・アクティビティ名</label>
+                    <input type="text" id="exName" class="text-input" required placeholder="上から選ぶか直接入力（例：早歩きウォーキング）" />
+                  </div>
+                  <div class="form-field" style="max-width: 112px;">
+                    <label for="exTime">時刻</label>
+                    <input type="time" id="exTime" class="text-input" />
+                  </div>
+                </div>
+
+                <div class="ex-duration-row">
+                  <span class="mini-label" style="margin-bottom:5px;">時間（分）をクイック選択：</span>
+                  <div class="ex-dur-chips" id="exDurationChips">
+                    <button type="button" class="ex-dur-chip" data-ex-min="5">5分</button>
+                    <button type="button" class="ex-dur-chip" data-ex-min="10">10分</button>
+                    <button type="button" class="ex-dur-chip" data-ex-min="15">15分</button>
+                    <button type="button" class="ex-dur-chip" data-ex-min="20">20分</button>
+                    <button type="button" class="ex-dur-chip active" data-ex-min="30">30分</button>
+                    <button type="button" class="ex-dur-chip" data-ex-min="45">45分</button>
+                    <button type="button" class="ex-dur-chip" data-ex-min="60">60分</button>
+                  </div>
+                </div>
+
+                <div class="form-row" style="margin-top: 10px;">
+                  <div class="form-field">
+                    <label for="exMinutes">実施時間（分）</label>
+                    <input type="number" id="exMinutes" class="text-input" min="1" max="600" step="1" value="30" required />
+                  </div>
+                  <div class="form-field">
+                    <label for="exKcal">消費カロリー（kcal・直接編集可）</label>
+                    <input type="number" id="exKcal" class="text-input ex-kcal-input" min="0" step="1" value="0" required />
+                  </div>
+                </div>
+
+                <p class="ex-calc-note" id="exCalcNote">上のリストから運動を選ぶと、目標設定の体重と時間から自動計算されます（スマートウォッチ等の数値も直接入力できます）</p>
+
+                <div class="form-field" style="margin-top: 8px;">
+                  <label for="exMemo">メモ（任意）</label>
+                  <input type="text" id="exMemo" class="text-input" placeholder="例：公園を3km、寝る前の全身ストレッチ" />
+                </div>
+
+                <div class="draft-actions">
+                  <button type="submit" class="btn btn-exercise btn-lg" id="btnSaveExercise">
+                    <span id="btnSaveExerciseLabel">🔥 この運動を記録する</span>
+                  </button>
+                </div>
+              </form>
             </div>
 
             <!-- 解析中ローディング -->
@@ -505,6 +737,9 @@
               </label>
 
               <div class="draft-actions">
+                <button type="button" class="btn btn-secondary" id="btnAddDraftToTray" title="この品目をまとめてトレイに入れて、さらに別の品目と合算する">
+                  <span>＋ まとめてトレイに追加</span>
+                </button>
                 <button type="submit" class="btn btn-primary btn-lg" id="btnSaveMeal">
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
                   <span id="btnSaveMealLabel">この食事を記録する</span>
@@ -517,12 +752,26 @@
           <section class="card timeline-card" id="sectionTimeline" data-mobile-tab="home">
             <div class="card-header">
               <div>
-                <h2 class="card-title">食事の記録</h2>
+                <h2 class="card-title">🍽 食事の記録</h2>
                 <p class="card-subtitle" id="timelineSubtitle">0件の記録</p>
               </div>
               <button type="button" class="btn btn-ghost btn-sm" id="btnLoadSample">サンプルデータで試す</button>
             </div>
             <div id="mealTimelineList" class="timeline-list">
+              <!-- JSでレンダリング -->
+            </div>
+          </section>
+
+          <!-- 今日の運動・ストレッチタイムライン（食事とは別表示） -->
+          <section class="card timeline-card exercise-timeline-card" id="sectionExerciseTimeline" data-mobile-tab="home">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">🔥 運動・ストレッチの記録</h2>
+                <p class="card-subtitle" id="exerciseTimelineSubtitle">0件の記録・消費 0 kcal</p>
+              </div>
+              <button type="button" class="btn btn-exercise-ghost btn-sm" id="btnAddExerciseFromTimeline">＋ 運動を追加</button>
+            </div>
+            <div id="exerciseTimelineList" class="timeline-list">
               <!-- JSでレンダリング -->
             </div>
           </section>
@@ -551,7 +800,7 @@
 
             <!-- 気分・条件リクエスト（AIカスタム提案） -->
             <div class="ai-pref-bar">
-              <input type="text" id="recPreferenceInput" class="text-input" placeholder="例：さっぱり和食、コンビニで手軽に" />
+              <input type="text" id="recPreferenceInput" class="text-input" placeholder="例：さっぱり和食、コンビニ" />
               <button type="button" class="btn btn-accent btn-sm" id="btnAskAiRec">
                 <span>✨ 提案</span>
               </button>
@@ -585,26 +834,6 @@
         <span>市販品オンライン検索・バーコードデータ提供: <a href="https://jp.openfoodfacts.org/" target="_blank" rel="noopener noreferrer">Open Food Facts</a> (<a href="https://opendatacommons.org/licenses/odbl/" target="_blank" rel="noopener noreferrer">ODbL</a>)</span>
       </footer>
     </main>
-
-    <!-- スマホ向け下部ナビゲーション -->
-    <nav class="mobile-bottom-nav" aria-label="モバイルナビゲーション">
-      <button class="mobile-nav-btn active" data-tab="home">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
-        <span>ホーム</span>
-      </button>
-      <button class="mobile-nav-btn" data-tab="log">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
-        <span>記録する</span>
-      </button>
-      <button class="mobile-nav-btn" data-tab="recommend">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
-        <span>おすすめ</span>
-      </button>
-      <button class="mobile-nav-btn" data-tab="stats">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
-        <span>推移</span>
-      </button>
-    </nav>
   </div>
 
   <!-- モーダル1: 目標・プロフィール設定 -->
@@ -757,6 +986,7 @@
 
   <!-- モジュール読み込み（file:// でも動作する順序読み込み） -->
   <script src="js/foodDb.js"></script>
+  <script src="js/exerciseDb.js"></script>
   <script src="js/nutrition.js"></script>
   <script src="js/storage.js"></script>
   <script src="js/productSearch.js"></script>

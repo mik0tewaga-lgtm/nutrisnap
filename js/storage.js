@@ -6,6 +6,7 @@ window.NutriSnap = window.NutriSnap || {};
 (function (NS) {
   const KEYS = {
     MEALS: 'nutrisnap_meals_v1',
+    EXERCISES: 'nutrisnap_exercises_v1',
     PROFILE: 'nutrisnap_profile_v1',
     SETTINGS: 'nutrisnap_settings_v1',
     FAVORITES: 'nutrisnap_favorites_v1',
@@ -122,6 +123,86 @@ window.NutriSnap = window.NutriSnap || {};
   function deleteMeal(id) {
     const meals = getAllMeals().filter((m) => m.id !== id);
     saveAllMeals(meals);
+  }
+
+  // --- 運動・ストレッチ記録 (CRUD) ---
+  function getAllExercises() {
+    return safeParse(localStorage.getItem(KEYS.EXERCISES), []);
+  }
+
+  function saveAllExercises(list) {
+    try {
+      localStorage.setItem(KEYS.EXERCISES, JSON.stringify(list || []));
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function getExercisesByDate(dateStr) {
+    return getAllExercises()
+      .filter((ex) => ex.date === dateStr)
+      .sort((a, b) => (a.time || '').localeCompare(b.time || ''));
+  }
+
+  function addExercise(ex) {
+    const list = getAllExercises();
+    const newEx = {
+      id: 'ex_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+      date: ex.date || getTodayStr(),
+      time: ex.time || new Date().toTimeString().slice(0, 5),
+      name: ex.name || '運動',
+      category: ex.category || '運動',
+      icon: ex.icon || '🏃',
+      minutes: Math.max(0, Math.round(Number(ex.minutes) || 0)),
+      mets: Number(ex.mets) || 0,
+      kcal: Math.max(0, Math.round(Number(ex.kcal) || 0)),
+      memo: ex.memo || '',
+      source: ex.source || 'manual'
+    };
+    list.push(newEx);
+    saveAllExercises(list);
+    return newEx;
+  }
+
+  function upsertDailyStepsExercise(dateStr, ex) {
+    const list = getAllExercises();
+    const targetDate = dateStr || getTodayStr();
+    const idx = list.findIndex((item) => item.date === targetDate && item.source === 'steps-sync');
+    if (idx >= 0) {
+      list[idx] = {
+        ...list[idx],
+        time: ex.time || new Date().toTimeString().slice(0, 5),
+        name: ex.name,
+        minutes: Math.max(1, Math.round(Number(ex.minutes) || 0)),
+        kcal: Math.max(0, Math.round(Number(ex.kcal) || 0)),
+        memo: ex.memo || '',
+        source: 'steps-sync'
+      };
+      saveAllExercises(list);
+      return { record: list[idx], updated: true };
+    }
+    const created = addExercise({ ...ex, date: targetDate, source: 'steps-sync' });
+    return { record: created, updated: false };
+  }
+
+  function updateExercise(id, patch) {
+    const list = getAllExercises();
+    const idx = list.findIndex((ex) => ex.id === id);
+    if (idx === -1) return null;
+    list[idx] = {
+      ...list[idx],
+      ...patch,
+      minutes: Math.max(0, Math.round(Number(patch.minutes !== undefined ? patch.minutes : list[idx].minutes) || 0)),
+      kcal: Math.max(0, Math.round(Number(patch.kcal !== undefined ? patch.kcal : list[idx].kcal) || 0))
+    };
+    saveAllExercises(list);
+    return list[idx];
+  }
+
+  function deleteExercise(id) {
+    const list = getAllExercises().filter((ex) => ex.id !== id);
+    saveAllExercises(list);
   }
 
   function getProfile() {
@@ -262,14 +343,36 @@ window.NutriSnap = window.NutriSnap || {};
     });
 
     saveAllMeals([...meals, ...samples]);
+
+    // 運動サンプルも1件追加して別表示＆合算を体験できるようにする
+    const exList = getAllExercises().filter((ex) => ex.date !== today);
+    const prof = getProfile();
+    const walkKcal =
+      NS.Exercise && NS.Exercise.calculateBurnedKcal
+        ? NS.Exercise.calculateBurnedKcal(4.3, prof.weight || 56, 25)
+        : 105;
+    exList.push({
+      id: 'sample_ex_1_' + Date.now(),
+      date: today,
+      time: '18:00',
+      name: '早歩き・ウォーキング（時速5.5km）',
+      category: '有酸素・歩行',
+      icon: '🚶',
+      minutes: 25,
+      mets: 4.3,
+      kcal: walkKcal,
+      memo: 'サンプル運動データ（食事とは別に集計され、残り枠に合算されます）'
+    });
+    saveAllExercises(exList);
   }
 
   function exportAllData() {
     return JSON.stringify({
-      version: 1,
+      version: 2,
       exportedAt: new Date().toISOString(),
       profile: getProfile(),
       meals: getAllMeals(),
+      exercises: getAllExercises(),
       favorites: getFavorites()
     }, null, 2);
   }
@@ -278,6 +381,7 @@ window.NutriSnap = window.NutriSnap || {};
     const parsed = JSON.parse(jsonText);
     if (!parsed || typeof parsed !== 'object') throw new Error('無効なJSON形式です');
     if (Array.isArray(parsed.meals)) saveAllMeals(parsed.meals);
+    if (Array.isArray(parsed.exercises)) saveAllExercises(parsed.exercises);
     if (parsed.profile) saveProfile(parsed.profile);
     if (Array.isArray(parsed.favorites)) localStorage.setItem(KEYS.FAVORITES, JSON.stringify(parsed.favorites));
     return true;
@@ -285,6 +389,7 @@ window.NutriSnap = window.NutriSnap || {};
 
   function clearAllData() {
     localStorage.removeItem(KEYS.MEALS);
+    localStorage.removeItem(KEYS.EXERCISES);
     localStorage.removeItem(KEYS.FAVORITES);
   }
 
@@ -295,6 +400,12 @@ window.NutriSnap = window.NutriSnap || {};
     addMeal,
     updateMeal,
     deleteMeal,
+    getAllExercises,
+    getExercisesByDate,
+    addExercise,
+    upsertDailyStepsExercise,
+    updateExercise,
+    deleteExercise,
     getProfile,
     saveProfile,
     getSettings,

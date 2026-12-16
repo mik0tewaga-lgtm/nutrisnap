@@ -59,18 +59,99 @@ window.NutriSnap = window.NutriSnap || {};
   }
 
   /**
-   * テキスト入力から数量倍率を解析（例: "2個", "半分", "大盛", "少なめ"）
+   * 比較用の正規化（全角→半角、ひらがな→カタカナ、小文字化）
+   */
+  function normalizeForMatch(str) {
+    if (NS.ProductSearch && NS.ProductSearch.normalizeSearchText) {
+      return NS.ProductSearch.normalizeSearchText(str);
+    }
+    return String(str || '')
+      .normalize('NFKC')
+      .toLowerCase()
+      .replace(/[\u3041-\u3096]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) + 0x60))
+      .replace(/[\s・\-‐―ー()（）【】\[\]「」]/g, '');
+  }
+
+  /**
+   * テキスト入力から数量倍率を解析（例: "2個", "２皿", "×3", "半分", "大盛", "少なめ"）
    */
   function parseMultiplier(segment) {
-    if (/半分|ハーフ|0\.5|1\/2/.test(segment)) return 0.5;
-    if (/少なめ|小さめ|小盛/.test(segment)) return 0.75;
-    if (/大盛|大きめ|たっぷり/.test(segment)) return 1.35;
-    const numMatch = segment.match(/(\d+(?:\.\d+)?)\s*(?:個|本|杯|枚|切れ|パック|皿|人前|丁|缶|つ|袋)/);
+    const normalized = String(segment || '').normalize('NFKC');
+    if (/半分|ハーフ|0\.5|1\/2/.test(normalized)) return 0.5;
+    if (/少なめ|小さめ|小盛/.test(normalized)) return 0.75;
+    if (/大盛|大きめ|たっぷり/.test(normalized)) return 1.35;
+
+    const timesMatch = normalized.match(/[×xX*]\s*(\d+(?:\.\d+)?)/);
+    if (timesMatch) {
+      const val = parseFloat(timesMatch[1]);
+      if (val > 0 && val <= 20) return val;
+    }
+
+    const numMatch = normalized.match(
+      /(\d+(?:\.\d+)?)\s*(?:個|本|杯|枚|切れ|パック|皿|貫|人前|丁|缶|つ|袋|玉|尾|カップ|膳|合)/
+    );
     if (numMatch) {
       const val = parseFloat(numMatch[1]);
-      if (val > 0 && val <= 10) return val;
+      if (val > 0 && val <= 20) return val;
     }
     return 1;
+  }
+
+  /**
+   * 1セグメントから最も長く一致するDB食品を探す
+   */
+  function findBestFoodMatch(segment, dbEntries) {
+    const normSeg = normalizeForMatch(segment);
+    if (!normSeg) return null;
+
+    let bestMatch = null;
+    let bestScore = 0;
+
+    dbEntries.forEach(({ food, normKeywords }) => {
+      normKeywords.forEach((nkw) => {
+        if (!nkw || nkw.length < 2) return;
+        if (normSeg.includes(nkw)) {
+          // より長いキーワード・完全一致に近いものを優先
+          const score = nkw.length * 10 + (normSeg === nkw ? 5 : 0);
+          if (score > bestScore) {
+            bestMatch = food;
+            bestScore = score;
+          }
+        }
+      });
+    });
+
+    return bestMatch ? { food: bestMatch, score: bestScore } : null;
+  }
+
+  /**
+   * 「〜と〜」を食品名が壊れない場合のみ安全に分割
+   * （「とんこつ」「トマト」「ポテト」「とろサーモン」「チキン南蛮と炊き込みごはん」等を保護）
+   */
+  function smartSplitTo(segment, dbEntries) {
+    if (!segment.includes('と')) return [segment];
+
+    // そのままの形で長い食品名に完全・強一致するなら分割しない
+    const wholeHit = findBestFoodMatch(segment, dbEntries);
+    const normWhole = normalizeForMatch(segment);
+    if (wholeHit && wholeHit.score >= normWhole.length * 10) {
+      return [segment];
+    }
+
+    // 各「と」の位置で左右に分け、両方とも食品にマッチする場合のみ分割
+    for (let idx = 1; idx < segment.length - 1; idx++) {
+      if (segment[idx] !== 'と') continue;
+      const left = segment.slice(0, idx).trim();
+      const right = segment.slice(idx + 1).trim();
+      if (!left || !right) continue;
+      const leftHit = findBestFoodMatch(left, dbEntries);
+      const rightHit = findBestFoodMatch(right, dbEntries);
+      if (leftHit && rightHit) {
+        return [...smartSplitTo(left, dbEntries), ...smartSplitTo(right, dbEntries)];
+      }
+    }
+
+    return [segment];
   }
 
   /**
@@ -80,59 +161,67 @@ window.NutriSnap = window.NutriSnap || {};
     const raw = (inputText || '').trim();
     if (!raw) return null;
 
-    // 読点・スペース・接続詞で分割
-    const segments = raw
-      .split(/[、,，。＋+\n\s]|と(?=\D)/)
+    // 長いキーワードから優先マッチするように準備
+    const dbEntries = NS.FOOD_DB.map((food) => {
+      const rawKeywords = [food.name.split('（')[0], food.name, ...(food.aliases || [])].filter(Boolean);
+      const normKeywords = Array.from(new Set(rawKeywords.map((kw) => normalizeForMatch(kw)).filter(Boolean))).sort(
+        (a, b) => b.length - a.length
+      );
+      return { food, normKeywords };
+    });
+
+    // 句読点・改行・＋・／・スペースで一次分割（直後が数量だけの語は前の語と結合）
+    const roughParts = raw
+      .normalize('NFKC')
+      .split(/[、,，。＋+\n／/]+|\s+/)
       .map((s) => s.trim())
       .filter(Boolean);
 
-    const matchedItems = [];
-    const usedIds = new Set();
-
-    // 長いキーワードから優先マッチするように準備
-    const dbEntries = NS.FOOD_DB.map((food) => {
-      const keywords = [food.name.split('（')[0], ...(food.aliases || [])]
-        .filter(Boolean)
-        .sort((a, b) => b.length - a.length);
-      return { food, keywords };
+    const mergedParts = [];
+    const qtyOnlyRe = /^(?:(?:\d+(?:\.\d+)?)\s*(?:個|本|杯|枚|切れ|パック|皿|貫|人前|丁|缶|つ|袋|玉|尾|カップ|膳|合)|[×xX*]\s*\d+(?:\.\d+)?|半分|ハーフ|少なめ|大盛)$/;
+    roughParts.forEach((part) => {
+      if (mergedParts.length > 0 && qtyOnlyRe.test(part)) {
+        mergedParts[mergedParts.length - 1] += ' ' + part;
+      } else {
+        mergedParts.push(part);
+      }
     });
 
+    // 安全な「と」分割を適用
+    const segments = [];
+    mergedParts.forEach((part) => {
+      smartSplitTo(part, dbEntries).forEach((s) => segments.push(s));
+    });
+
+    const matchedItems = [];
+    const unmatchedParts = [];
+
     segments.forEach((seg) => {
-      const lowerSeg = seg.toLowerCase();
-      let bestMatch = null;
-      let bestLen = 0;
-
-      dbEntries.forEach(({ food, keywords }) => {
-        keywords.forEach((kw) => {
-          const lowerKw = kw.toLowerCase();
-          if (lowerSeg.includes(lowerKw) && lowerKw.length > bestLen) {
-            bestMatch = food;
-            bestLen = lowerKw.length;
-          }
-        });
-      });
-
-      if (bestMatch) {
+      const hit = findBestFoodMatch(seg, dbEntries);
+      if (hit && hit.food) {
+        const food = hit.food;
         const mult = parseMultiplier(seg);
-        const label = mult !== 1 ? `${bestMatch.name} ×${mult}` : bestMatch.name;
+        const label = mult !== 1 ? `${food.name} ×${mult}` : food.name;
         matchedItems.push({
           name: label,
-          kcal: Math.round(bestMatch.kcal * mult),
-          p: Math.round(bestMatch.p * mult * 10) / 10,
-          f: Math.round(bestMatch.f * mult * 10) / 10,
-          c: Math.round(bestMatch.c * mult * 10) / 10,
-          fiber: Math.round((bestMatch.fiber || 0) * mult * 10) / 10
+          kcal: Math.round(food.kcal * mult),
+          p: Math.round(food.p * mult * 10) / 10,
+          f: Math.round(food.f * mult * 10) / 10,
+          c: Math.round(food.c * mult * 10) / 10,
+          fiber: Math.round((food.fiber || 0) * mult * 10) / 10
         });
-        usedIds.add(bestMatch.id);
+      } else {
+        unmatchedParts.push(seg);
       }
     });
 
     // 分割でヒットしなかった場合、全文に対して部分一致検索
     if (matchedItems.length === 0) {
-      const lowerRaw = raw.toLowerCase();
-      dbEntries.forEach(({ food, keywords }) => {
+      const usedIds = new Set();
+      const normRaw = normalizeForMatch(raw);
+      dbEntries.forEach(({ food, normKeywords }) => {
         if (usedIds.has(food.id)) return;
-        const hit = keywords.find((kw) => lowerRaw.includes(kw.toLowerCase()));
+        const hit = normKeywords.find((nkw) => nkw.length >= 2 && normRaw.includes(nkw));
         if (hit) {
           matchedItems.push({
             name: food.name,
@@ -179,6 +268,11 @@ window.NutriSnap = window.NutriSnap || {};
         ? matchedItems[0].name
         : matchedItems.map((i) => i.name.split('（')[0]).join('＋');
 
+    const unmatchedNote =
+      unmatchedParts.length > 0 && matchedItems.length > 0
+        ? `（※「${unmatchedParts.join('」「')}」は未一致のため除外）`
+        : '';
+
     return {
       name: summaryName,
       kcal: Math.round(totals.kcal),
@@ -187,7 +281,7 @@ window.NutriSnap = window.NutriSnap || {};
       c: Math.round(totals.c * 10) / 10,
       fiber: Math.round(totals.fiber * 10) / 10,
       items: matchedItems,
-      comment: `${matchedItems.length}品目を食品データベースから自動計算しました。量の微調整もできます。`,
+      comment: `${matchedItems.length}品目を食品データベースから合計計算しました。量の微調整もできます。${unmatchedNote}`,
       mode: 'local-db'
     };
   }
@@ -419,6 +513,60 @@ ${eatenSummary}
     }));
   }
 
+  /**
+   * Huaweiヘルスケア / Google Fit 等のスクリーンショットから運動・歩数・消費kcalを解析
+   */
+  async function analyzeExerciseScreenshot(base64DataUrl, profile, settings) {
+    const apiKey = settings && settings.geminiApiKey && settings.geminiApiKey.trim();
+    if (!apiKey) {
+      return {
+        mode: 'demo',
+        needsManualInput: true,
+        name: 'Huaweiヘルスケア / Google Fit 活動記録',
+        steps: 0,
+        kcal: 0,
+        minutes: 30,
+        memo: '画面スクショを見ながら下の消費カロリー・時間を入力できます（右上のAI設定に無料のGemini APIキーを入れると自動読み取りに対応します）'
+      };
+    }
+
+    const match = base64DataUrl.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
+    if (!match) throw new Error('画像データの形式が正しくありません');
+    const mimeType = match[1];
+    const base64Data = match[2];
+    const weight = (profile && profile.weight) || 56;
+
+    const prompt = `あなたはフィットネスデータ読み取りAIです。これは Huawei ヘルスケア、Google Fit、Apple ヘルスケア、またはスマートウォッチアプリのスクリーンショット画像です。
+画像に表示されている「歩数」「消費カロリー（活動カロリー / ワークアウト消費kcal）」「運動時間（分）」「運動種目名」「距離」を正確に読み取ってください。
+※消費カロリーが画面に表示されていない場合は、読み取った歩数や運動時間・体重(${weight}kg)から妥当な活動消費カロリーを推定してください。
+
+以下のJSONスキーマのみを返してください（説明文不要）:
+{
+  "sourceApp": "Huaweiヘルスケア" または "Google Fit" または "フィットネスアプリ",
+  "name": "わかりやすい記録名（例：Huaweiヘルスケア 歩数 8,450歩 / 屋外ランニング 5.2km）",
+  "steps": 歩数(整数、記載なしなら0),
+  "kcal": 消費カロリー(整数),
+  "minutes": 運動時間・歩行目安(整数・分),
+  "memo": "読み取った距離・心拍数・補足情報（40文字以内）"
+}`;
+
+    const res = await callGemini(apiKey, settings.geminiModel, [
+      { text: prompt },
+      { inlineData: { mimeType, data: base64Data } }
+    ]);
+
+    return {
+      mode: 'gemini',
+      needsManualInput: false,
+      sourceApp: String(res.sourceApp || 'ヘルスケア'),
+      name: String(res.name || 'ヘルスケア活動記録'),
+      steps: Math.max(0, Math.round(Number(res.steps) || 0)),
+      kcal: Math.max(0, Math.round(Number(res.kcal) || 0)),
+      minutes: Math.max(1, Math.round(Number(res.minutes) || 30)),
+      memo: String(res.memo || 'スクリーンショットからAI自動読取')
+    };
+  }
+
   async function testConnection(apiKey, model) {
     const res = await callGemini(apiKey, model, [
       { text: 'Return JSON: {"ok": true, "message": "接続成功"}' }
@@ -453,6 +601,7 @@ ${eatenSummary}
     parseTextLocally,
     analyzeMealText,
     analyzeMealImage,
+    analyzeExerciseScreenshot,
     generateAiRecommendations,
     searchCommercialProducts,
     testConnection
