@@ -20,22 +20,42 @@ window.NutriSnap = window.NutriSnap || {};
   }
 
   async function callGemini(apiKey, model, parts) {
-    const targetModel = model || 'gemini-2.5-flash';
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(targetModel)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ role: 'user', parts }],
-        generationConfig: {
-          temperature: 0.2,
-          responseMimeType: 'application/json'
-        }
-      })
+    const cleanKey = String(apiKey || '').trim();
+    const targetModel = model || 'gemini-3.5-flash-lite';
+    const bodyStr = JSON.stringify({
+      contents: [{ role: 'user', parts }],
+      generationConfig: {
+        temperature: 0.2,
+        responseMimeType: 'application/json'
+      }
     });
 
-    if (!response.ok) {
+    const devUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(targetModel)}:generateContent?key=${encodeURIComponent(cleanKey)}`;
+    const vertexUrl = `https://aiplatform.googleapis.com/v1/publishers/google/models/${encodeURIComponent(targetModel)}:generateContent?key=${encodeURIComponent(cleanKey)}`;
+
+    // AQ. で始まる新形式キー（Vertex AI Express Mode）は aiplatform を優先、AIza キーは generativelanguage を優先し相互フォールバック
+    const endpoints = cleanKey.startsWith('AQ.') ? [vertexUrl, devUrl] : [devUrl, vertexUrl];
+
+    let lastErrMsg = '接続に失敗しました';
+    for (let i = 0; i < endpoints.length; i++) {
+      const response = await fetch(endpoints[i], {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: bodyStr
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        const candidateText =
+          data.candidates &&
+          data.candidates[0] &&
+          data.candidates[0].content &&
+          data.candidates[0].content.parts &&
+          data.candidates[0].content.parts[0] &&
+          data.candidates[0].content.parts[0].text;
+        return extractJson(candidateText);
+      }
+
       let errMsg = `HTTP ${response.status}`;
       try {
         const errJson = await response.json();
@@ -43,19 +63,16 @@ window.NutriSnap = window.NutriSnap || {};
           errMsg = errJson.error.message;
         }
       } catch (_) {}
-      throw new Error(`Gemini API エラー: ${errMsg}`);
+      lastErrMsg = errMsg;
+
+      // 認証・キー形式不一致（400/401/403）の場合のみもう一方のエンドポイントへ自動フォールバック
+      const isKeyMismatch = response.status === 400 || response.status === 401 || response.status === 403;
+      if (!isKeyMismatch) {
+        break;
+      }
     }
 
-    const data = await response.json();
-    const candidateText =
-      data.candidates &&
-      data.candidates[0] &&
-      data.candidates[0].content &&
-      data.candidates[0].content.parts &&
-      data.candidates[0].content.parts[0] &&
-      data.candidates[0].content.parts[0].text;
-
-    return extractJson(candidateText);
+    throw new Error(`Gemini API エラー: ${lastErrMsg}`);
   }
 
   /**

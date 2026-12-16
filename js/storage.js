@@ -32,7 +32,7 @@ window.NutriSnap = window.NutriSnap || {};
 
   const DEFAULT_SETTINGS = {
     geminiApiKey: '',
-    geminiModel: 'gemini-2.5-flash'
+    geminiModel: 'gemini-3.5-flash-lite'
   };
 
   function getTodayStr(dateObj) {
@@ -221,7 +221,12 @@ window.NutriSnap = window.NutriSnap || {};
 
   function getSettings() {
     const saved = safeParse(localStorage.getItem(KEYS.SETTINGS), null);
-    return { ...DEFAULT_SETTINGS, ...(saved || {}) };
+    const merged = { ...DEFAULT_SETTINGS, ...(saved || {}) };
+    // 旧世代の廃止モデルが保存されていた場合は最新の推奨モデルへ自動移行
+    if (/^gemini-2\./.test(merged.geminiModel || '')) {
+      merged.geminiModel = 'gemini-3.5-flash-lite';
+    }
+    return merged;
   }
 
   function saveSettings(settings) {

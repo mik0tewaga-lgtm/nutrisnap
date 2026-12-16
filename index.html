@@ -943,15 +943,15 @@
           </p>
           <div class="form-field">
             <label for="geminiApiKeyInput">Gemini API キー</label>
-            <input type="password" id="geminiApiKeyInput" class="text-input" placeholder="AIza...（未入力ならデモモード）" autocomplete="off" />
+            <input type="password" id="geminiApiKeyInput" class="text-input" placeholder="AQ... または AIza...（未入力ならデモモード）" autocomplete="off" />
           </div>
           <div class="form-row" style="margin-top: 10px; align-items: flex-end;">
             <div class="form-field flex-2">
               <label for="geminiModelSelect">使用モデル</label>
               <select id="geminiModelSelect" class="select-input">
-                <option value="gemini-2.5-flash">gemini-2.5-flash（推奨・高速＆高精度）</option>
-                <option value="gemini-2.0-flash">gemini-2.0-flash（軽量・高速）</option>
-                <option value="gemini-2.5-pro">gemini-2.5-pro（詳細分析向け）</option>
+                <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite（推奨・高速＆無料枠向け）</option>
+                <option value="gemini-3.5-flash">gemini-3.5-flash（高精度マルチモーダル）</option>
+                <option value="gemini-3.5-pro">gemini-3.5-pro（詳細分析向け）</option>
               </select>
             </div>
             <button type="button" class="btn btn-secondary" id="btnTestGemini">接続テスト</button>
