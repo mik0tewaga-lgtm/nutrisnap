@@ -486,22 +486,22 @@ ${eatenSummary}
   }
 
   /**
-   * Gemini AI で市販商品・コンビニ商品・外食メニューの栄養成分を検索
+   * Gemini AI で一般的な料理・基本食材・市販商品・外食メニューの栄養成分を検索
    */
   async function searchCommercialProducts(query, settings) {
     const apiKey = settings && settings.geminiApiKey && settings.geminiApiKey.trim();
     if (!apiKey) return [];
 
-    const prompt = `あなたは日本の食品・コンビニ・メーカー市販品（ヤマザキパン、セブン-イレブン、ファミリーマート、ローソン、食品メーカー、外食チェーン等）に詳しい管理栄養士AIです。
+    const prompt = `あなたは日本の食材・家庭料理・外食・コンビニ・市販食品に詳しい管理栄養士AIです。
 ユーザーが検索したキーワード: 「${query}」
 
-このキーワードに該当する日本の市販商品・コンビニ商品・外食メニューの候補を最大4件挙げ、1個/1食あたりの標準的な栄養成分を以下のJSONスキーマのみで返してください:
+このキーワードに該当する一般的な食材（100g/1個など）・料理（1人前）・市販商品・外食メニューの候補を最大4件挙げ、標準的な栄養成分を以下のJSONスキーマのみで返してください:
 {
   "products": [
     {
-      "name": "メーカー/店名＋正確な商品名（日本語）",
-      "brand": "メーカー名またはコンビニ名",
-      "unit": "1個 / 1袋 / 1食 など",
+      "name": "わかりやすい食品・料理・商品名（日本語）",
+      "brand": "一般食材 / 家庭料理 / メーカー名 / 店名 など",
+      "unit": "100g / 1本 / 1人前 / 1個 など",
       "kcal": 整数,
       "p": 小数1桁,
       "f": 小数1桁,
@@ -524,8 +524,8 @@ ${eatenSummary}
       f: Math.round((Number(it.f) || 0) * 10) / 10,
       c: Math.round((Number(it.c) || 0) * 10) / 10,
       fiber: Math.round((Number(it.fiber) || 0) * 10) / 10,
-      unit: String(it.unit || '1個'),
-      basisNote: `✨ Gemini AI 市販品検索（${it.unit || '1個'}あたり目安）`,
+      unit: String(it.unit || '1食'),
+      basisNote: `✨ Gemini AI 食品・食材検索（${it.unit || '1食'}あたり目安）`,
       source: 'gemini-product'
     }));
   }

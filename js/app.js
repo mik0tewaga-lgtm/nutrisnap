@@ -678,8 +678,34 @@
     const norm = NS.ProductSearch && NS.ProductSearch.normalizeSearchText
       ? NS.ProductSearch.normalizeSearchText
       : (s) => String(s || '').toLowerCase();
-    const nq = norm(rawQ);
+    const tokens = rawQ
+      .split(/[\s　]+/)
+      .map((t) => norm(t))
+      .filter(Boolean);
     const brand = state.brandFilter || 'すべて';
+
+    const matchesTokens = (f) => {
+      if (tokens.length === 0) return true;
+      const haystack = [
+        norm(f.name),
+        norm(f.brand || ''),
+        norm(f.category),
+        ...(f.aliases || []).map((a) => norm(a))
+      ];
+      return tokens.every((tk) => haystack.some((h) => h.includes(tk)));
+    };
+
+    const rankHits = (items) => {
+      if (tokens.length === 0) return items;
+      const fullNq = norm(rawQ);
+      return items.slice().sort((a, b) => {
+        const na = norm(a.name);
+        const nb = norm(b.name);
+        const scoreA = (na.startsWith(fullNq) ? 4 : 0) + (na.includes(fullNq) ? 2 : 0);
+        const scoreB = (nb.startsWith(fullNq) ? 4 : 0) + (nb.includes(fullNq) ? 2 : 0);
+        return scoreB - scoreA;
+      });
+    };
 
     let pool = NS.FOOD_DB;
     if (brand !== 'すべて') {
@@ -692,17 +718,21 @@
       );
     }
 
-    const filtered = nq
-      ? pool.filter(
-          (f) =>
-            norm(f.name).includes(nq) ||
-            norm(f.brand || '').includes(nq) ||
-            norm(f.category).includes(nq) ||
-            (f.aliases || []).some((a) => norm(a).includes(nq))
-        )
+    let filtered = tokens.length > 0
+      ? rankHits(pool.filter(matchesTokens))
       : brand !== 'すべて'
-      ? pool.slice(0, 150)
+      ? pool.slice(0, 180)
       : pool.slice(0, 18);
+
+    // カテゴリ絞り込み中に0件だった場合、自動で全食品から横断検索して表示
+    let usedGlobalFallback = false;
+    if (filtered.length === 0 && tokens.length > 0 && brand !== 'すべて') {
+      const globalHits = rankHits(NS.FOOD_DB.filter(matchesTokens));
+      if (globalHits.length > 0) {
+        filtered = globalHits;
+        usedGlobalFallback = true;
+      }
+    }
 
     const listEl = $('quickFoodList');
     if (filtered.length === 0) {
@@ -723,11 +753,17 @@
       if (it.trayKey) trayCountMap[it.trayKey] = (trayCountMap[it.trayKey] || 0) + it.qty;
     });
 
-    listEl.innerHTML = filtered
-      .slice(0, 150)
-      .map((f) => {
-        const inQty = trayCountMap[f.id] || 0;
-        return `
+    const fallbackBanner = usedGlobalFallback
+      ? `<div class="search-fallback-banner">「${escapeHtml(brand)}」に該当がないため、すべての食品・食材から ${filtered.length}件 表示中</div>`
+      : '';
+
+    listEl.innerHTML =
+      fallbackBanner +
+      filtered
+        .slice(0, 180)
+        .map((f) => {
+          const inQty = trayCountMap[f.id] || 0;
+          return `
       <div class="quick-food-row ${inQty > 0 ? 'in-tray' : ''}">
         <button type="button" class="quick-food-item" data-food-id="${f.id}">
           <span class="qf-name">${escapeHtml(f.name)}</span>
@@ -736,8 +772,8 @@
         <button type="button" class="qf-add-btn ${inQty > 0 ? 'added' : ''}" data-tray-add-id="${f.id}" title="まとめてトレイに追加">${inQty > 0 ? `✓${inQty}` : '＋'}</button>
       </div>
     `;
-      })
-      .join('');
+        })
+        .join('');
   }
 
   // =========================================================
@@ -1820,7 +1856,7 @@
         showToast(err.message || 'オンライン検索に失敗しました', 'error');
       } finally {
         btn.disabled = false;
-        btn.innerHTML = '<span>🌐 ネット検索</span>';
+        btn.innerHTML = '<span>🌐 ネット・AI検索</span>';
       }
     }
 

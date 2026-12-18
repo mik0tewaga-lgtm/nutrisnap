@@ -1567,6 +1567,17 @@ html, body {
   text-align: center;
 }
 
+.search-fallback-banner {
+  grid-column: 1 / -1;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--primary-dark);
+  background: var(--primary-soft);
+  border: 1px solid var(--primary-border);
+  border-radius: 8px;
+  padding: 6px 10px;
+}
+
 .empty-search-box p {
   margin: 0 0 10px;
   font-size: 0.84rem;
