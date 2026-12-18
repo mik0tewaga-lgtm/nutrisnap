@@ -354,31 +354,31 @@
         const typeLabel = NS.Nutrition.MEAL_TYPE_LABELS[meal.mealType] || '食事';
         const fav = NS.Storage.isFavorite(meal.name);
         const thumbHtml = meal.image
-          ? `<img class="meal-thumb" src="${meal.image}" alt="${escapeHtml(meal.name)}" />`
+          ? `<img class="meal-thumb" src="${escapeHtml(meal.image)}" alt="${escapeHtml(meal.name)}" />`
           : `<div class="meal-thumb-placeholder">${mealTypeIcons[meal.mealType] || '🍽️'}</div>`;
 
         return `
-          <article class="meal-card" data-meal-id="${meal.id}">
+          <article class="meal-card" data-meal-id="${escapeHtml(meal.id)}">
             ${thumbHtml}
             <div class="meal-body">
               <div class="meal-meta-row">
-                <span class="meal-type-tag ${meal.mealType}">${typeLabel}</span>
+                <span class="meal-type-tag ${escapeHtml(meal.mealType)}">${typeLabel}</span>
                 <span class="meal-time">${escapeHtml(meal.time || '')}</span>
               </div>
               <h3 class="meal-title">${escapeHtml(meal.name)}</h3>
               <div class="meal-macros-row">
-                <span class="meal-kcal-strong">${meal.kcal} kcal</span>
-                <span>P: ${meal.p}g</span>
-                <span>F: ${meal.f}g</span>
-                <span>C: ${meal.c}g</span>
-                <span>繊維: ${meal.fiber || 0}g</span>
+                <span class="meal-kcal-strong">${Number(meal.kcal) || 0} kcal</span>
+                <span>P: ${Number(meal.p) || 0}g</span>
+                <span>F: ${Number(meal.f) || 0}g</span>
+                <span>C: ${Number(meal.c) || 0}g</span>
+                <span>繊維: ${Number(meal.fiber) || 0}g</span>
               </div>
               ${meal.comment ? `<p class="meal-comment">${escapeHtml(meal.comment)}</p>` : ''}
             </div>
             <div class="meal-actions">
-              <button type="button" class="meal-action-btn ${fav ? 'fav-active' : ''}" data-action="fav" data-id="${meal.id}" title="お気に入り登録">${fav ? '★' : '☆'}</button>
-              <button type="button" class="meal-action-btn" data-action="edit" data-id="${meal.id}" title="編集">✎</button>
-              <button type="button" class="meal-action-btn delete" data-action="delete" data-id="${meal.id}" title="削除">🗑</button>
+              <button type="button" class="meal-action-btn ${fav ? 'fav-active' : ''}" data-action="fav" data-id="${escapeHtml(meal.id)}" title="お気に入り登録">${fav ? '★' : '☆'}</button>
+              <button type="button" class="meal-action-btn" data-action="edit" data-id="${escapeHtml(meal.id)}" title="編集">✎</button>
+              <button type="button" class="meal-action-btn delete" data-action="delete" data-id="${escapeHtml(meal.id)}" title="削除">🗑</button>
             </div>
           </article>
         `;
@@ -414,7 +414,7 @@
     listEl.innerHTML = exercises
       .map(
         (ex) => `
-      <article class="exercise-card" data-ex-id="${ex.id}">
+      <article class="exercise-card" data-ex-id="${escapeHtml(ex.id)}">
         <div class="exercise-thumb-icon">${escapeHtml(ex.icon || '🏃')}</div>
         <div class="meal-body">
           <div class="meal-meta-row">
@@ -424,14 +424,14 @@
           <h3 class="meal-title">${escapeHtml(ex.name)}</h3>
           <div class="meal-macros-row">
             <span class="exercise-kcal-strong">-${Math.round(ex.kcal).toLocaleString()} kcal</span>
-            <span>時間: ${ex.minutes || 0}分</span>
-            ${ex.mets ? `<span>METs: ${ex.mets}</span>` : ''}
+            <span>時間: ${Number(ex.minutes) || 0}分</span>
+            ${ex.mets ? `<span>METs: ${Number(ex.mets) || 0}</span>` : ''}
           </div>
           ${ex.memo ? `<p class="meal-comment">${escapeHtml(ex.memo)}</p>` : ''}
         </div>
         <div class="meal-actions">
-          <button type="button" class="meal-action-btn" data-ex-action="edit" data-ex-id="${ex.id}" title="編集">✎</button>
-          <button type="button" class="meal-action-btn delete" data-ex-action="delete" data-ex-id="${ex.id}" title="削除">🗑</button>
+          <button type="button" class="meal-action-btn" data-ex-action="edit" data-ex-id="${escapeHtml(ex.id)}" title="編集">✎</button>
+          <button type="button" class="meal-action-btn delete" data-ex-action="delete" data-ex-id="${escapeHtml(ex.id)}" title="削除">🗑</button>
         </div>
       </article>
     `
@@ -973,7 +973,7 @@
       .map((item, idx) => {
         const isAi = item.source === 'gemini-product';
         const thumb = item.image
-          ? `<img class="online-food-thumb" src="${item.image}" alt="" loading="lazy" />`
+          ? `<img class="online-food-thumb" src="${escapeHtml(item.image)}" alt="" loading="lazy" />`
           : `<div class="online-food-thumb-fallback">${isAi ? '✨' : '🛒'}</div>`;
         return `
           <div class="online-food-row">
@@ -1015,7 +1015,7 @@
         (f, i) => `
       <button type="button" class="sample-chip" data-fav-idx="${i}">
         <span>★</span>
-        <span>${escapeHtml(f.name)} (${f.kcal}kcal)</span>
+        <span>${escapeHtml(f.name)} (${Number(f.kcal) || 0}kcal)</span>
       </button>
     `
       )
@@ -1370,7 +1370,7 @@
           (it) => `
         <li>
           <span>${escapeHtml(it.name)}</span>
-          <strong>${it.kcal} kcal (P:${it.p} / F:${it.f} / C:${it.c})</strong>
+          <strong>${Number(it.kcal) || 0} kcal (P:${Number(it.p) || 0} / F:${Number(it.f) || 0} / C:${Number(it.c) || 0})</strong>
         </li>
       `
         )

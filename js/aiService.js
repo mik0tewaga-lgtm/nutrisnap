@@ -30,8 +30,9 @@ window.NutriSnap = window.NutriSnap || {};
       }
     });
 
-    const devUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(targetModel)}:generateContent?key=${encodeURIComponent(cleanKey)}`;
-    const vertexUrl = `https://aiplatform.googleapis.com/v1/publishers/google/models/${encodeURIComponent(targetModel)}:generateContent?key=${encodeURIComponent(cleanKey)}`;
+    // APIキーはURLクエリではなくヘッダーで送る（各種ログにURLが残るため）
+    const devUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(targetModel)}:generateContent`;
+    const vertexUrl = `https://aiplatform.googleapis.com/v1/publishers/google/models/${encodeURIComponent(targetModel)}:generateContent`;
 
     // AQ. で始まる新形式キー（Vertex AI Express Mode）は aiplatform を優先、AIza キーは generativelanguage を優先し相互フォールバック
     const endpoints = cleanKey.startsWith('AQ.') ? [vertexUrl, devUrl] : [devUrl, vertexUrl];
@@ -40,7 +41,7 @@ window.NutriSnap = window.NutriSnap || {};
     for (let i = 0; i < endpoints.length; i++) {
       const response = await fetch(endpoints[i], {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': cleanKey },
         body: bodyStr
       });
 
