@@ -700,6 +700,21 @@
                 </div>
               </div>
 
+              <!-- おでん具材カスタム選択パネル（おでん選択時のみ自動表示） -->
+              <div class="oden-custom-box hidden" id="odenCustomBox">
+                <div class="ramen-custom-header">
+                  <span class="mini-label" style="margin:0; color:#9a3412;">🍢 おでん具材カスタム選択（タップで追加）</span>
+                  <div class="oden-header-actions">
+                    <button type="button" class="text-btn" id="btnOdenPreset5">定番5品</button>
+                    <button type="button" class="text-btn" id="btnOdenClear">クリア</button>
+                  </div>
+                </div>
+                <div class="oden-selected-summary" id="odenSelectedSummary">選択中：--</div>
+                <div class="oden-groups-wrap" id="odenGroupsWrap">
+                  <!-- JSで具材チップをレンダリング -->
+                </div>
+              </div>
+
               <!-- 数値入力グリッド -->
               <div class="nutrient-inputs-grid">
                 <div class="nutrient-field kcal">

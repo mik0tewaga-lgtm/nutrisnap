@@ -31,6 +31,8 @@
       size: 'normal',
       adds: []
     },
+    odenCustomActive: false,
+    odenCounts: {},
     draftItems: [],
     draftSource: 'manual',
     draftComment: '',
@@ -1285,6 +1287,117 @@
     });
   }
 
+  // おでん具材カスタム選択マスター（22品）
+  const ODEN_GROUPS = [
+    {
+      label: '野菜・低カロリー',
+      items: [
+        { key: 'daikon', name: '大根', kcal: 12, p: 0.4, f: 0.1, c: 2.7, fiber: 1.1 },
+        { key: 'tamago', name: '玉子', kcal: 78, p: 6.4, f: 5.2, c: 0.4, fiber: 0.0 },
+        { key: 'konnyaku', name: 'こんにゃく', kcal: 7, p: 0.1, f: 0.0, c: 2.4, fiber: 2.2 },
+        { key: 'shirataki', name: '白滝', kcal: 6, p: 0.1, f: 0.0, c: 2.0, fiber: 1.9 },
+        { key: 'konbu', name: '結び昆布', kcal: 5, p: 0.3, f: 0.1, c: 1.5, fiber: 1.0 },
+        { key: 'yakidofu', name: '焼き豆腐', kcal: 58, p: 5.4, f: 3.6, c: 1.1, fiber: 0.3 },
+        { key: 'potato', name: 'じゃがいも', kcal: 75, p: 1.7, f: 0.1, c: 17.5, fiber: 1.5 }
+      ]
+    },
+    {
+      label: '練り物・揚げ物',
+      items: [
+        { key: 'chikuwa', name: 'ちくわ', kcal: 45, p: 4.6, f: 0.7, c: 5.1, fiber: 0.0 },
+        { key: 'hanpen', name: 'はんぺん', kcal: 46, p: 4.9, f: 0.5, c: 5.6, fiber: 0.0 },
+        { key: 'atsuage', name: '厚揚げ', kcal: 128, p: 9.2, f: 9.6, c: 1.2, fiber: 0.2 },
+        { key: 'ganmo', name: 'がんもどき', kcal: 125, p: 8.0, f: 9.5, c: 2.8, fiber: 0.6 },
+        { key: 'satsumaage', name: 'さつま揚げ', kcal: 88, p: 6.2, f: 3.2, c: 8.5, fiber: 0.2 },
+        { key: 'gobomaki', name: 'ごぼう巻', kcal: 65, p: 4.8, f: 2.2, c: 6.8, fiber: 0.8 },
+        { key: 'tsumire', name: 'いわしつみれ', kcal: 75, p: 6.5, f: 3.8, c: 3.8, fiber: 0.1 },
+        { key: 'chikuwabu', name: 'ちくわぶ', kcal: 98, p: 2.8, f: 0.3, c: 21.0, fiber: 0.8 }
+      ]
+    },
+    {
+      label: 'もち・肉・つゆ',
+      items: [
+        { key: 'mochikinchaku', name: 'もち巾着', kcal: 128, p: 3.8, f: 4.5, c: 18.2, fiber: 0.5 },
+        { key: 'gyusuji', name: '牛すじ串', kcal: 62, p: 8.2, f: 2.8, c: 0.5, fiber: 0.0 },
+        { key: 'wienermaki', name: 'ウインナー巻', kcal: 112, p: 5.8, f: 6.8, c: 7.2, fiber: 0.1 },
+        { key: 'tsukune', name: '鶏つくね串', kcal: 95, p: 7.8, f: 5.2, c: 4.5, fiber: 0.2 },
+        { key: 'rollcabbage', name: 'ロールキャベツ', kcal: 88, p: 5.2, f: 4.2, c: 7.8, fiber: 1.4 },
+        { key: 'frank', name: 'フランク', kcal: 135, p: 6.2, f: 10.8, c: 3.2, fiber: 0.0 },
+        { key: 'tsuyu', name: 'つゆ(1杯)', kcal: 20, p: 1.2, f: 0.1, c: 3.5, fiber: 0.0 }
+      ]
+    }
+  ];
+
+  const ODEN_ITEM_MAP = {};
+  ODEN_GROUPS.forEach((g) => {
+    g.items.forEach((it) => {
+      ODEN_ITEM_MAP[it.key] = it;
+    });
+  });
+
+  function isOdenCustomMealName(name) {
+    return /^おでん（具材を自由に選ぶ/.test(name || '') || (name || '').trim() === 'おでん';
+  }
+
+  function setOdenPreset(type) {
+    state.odenCounts = {};
+    if (type === 'classic5') {
+      state.odenCounts = { daikon: 1, tamago: 1, konnyaku: 1, chikuwa: 1, atsuage: 1, tsuyu: 1 };
+    }
+    renderOdenCustomUi();
+  }
+
+  function renderOdenCustomUi() {
+    const wrap = $('odenGroupsWrap');
+    const summaryEl = $('odenSelectedSummary');
+    if (!wrap) return;
+
+    wrap.innerHTML = ODEN_GROUPS.map(
+      (g) => `
+      <div class="ramen-custom-group oden-group">
+        <span class="oden-group-label">${escapeHtml(g.label)}</span>
+        <div class="ramen-chip-row">
+          ${g.items
+            .map((it) => {
+              const cnt = Number(state.odenCounts[it.key]) || 0;
+              return `
+                <div class="oden-chip-wrap ${cnt > 0 ? 'active' : ''}">
+                  <button type="button" class="oden-chip-add" data-oden-add="${it.key}" title="タップで追加 (${it.kcal}kcal)">
+                    <span>${escapeHtml(it.name)}</span>
+                    <span class="oden-chip-kcal">${it.kcal}</span>
+                    ${cnt > 0 ? `<span class="oden-chip-count">×${cnt}</span>` : ''}
+                  </button>
+                  ${cnt > 0 ? `<button type="button" class="oden-chip-dec" data-oden-dec="${it.key}" aria-label="${escapeHtml(it.name)}を1つ減らす">－</button>` : ''}
+                </div>
+              `;
+            })
+            .join('')}
+        </div>
+      </div>
+    `
+    ).join('');
+
+    if (summaryEl) {
+      const picked = [];
+      let totalPieces = 0;
+      let totalKcal = 0;
+      ODEN_GROUPS.forEach((g) => {
+        g.items.forEach((it) => {
+          const cnt = Number(state.odenCounts[it.key]) || 0;
+          if (cnt > 0) {
+            picked.push(cnt > 1 ? `${it.name}×${cnt}` : it.name);
+            totalPieces += cnt;
+            totalKcal += it.kcal * cnt;
+          }
+        });
+      });
+      summaryEl.textContent =
+        picked.length > 0
+          ? `選択中(${totalPieces}品)：${picked.join('・')} ＝ ${totalKcal} kcal`
+          : '具材が未選択です（下の具材をタップして追加してください）';
+    }
+  }
+
   function isJiroMealName(name) {
     return /二郎|インスパイア|小ラーメン|ミニ・麺半分/.test(name || '');
   }
@@ -1337,6 +1450,67 @@
     let kcal = state.draftBase.kcal * mult;
     let p = state.draftBase.p * mult;
     let f = state.draftBase.f * mult;
+    // おでん具材カスタムモード時は、選択された具材の合計をそのまま反映
+    if (state.odenCustomActive) {
+      let oKcal = 0;
+      let oP = 0;
+      let oF = 0;
+      let oC = 0;
+      let oFiber = 0;
+      const pickedLabels = [];
+      const breakdown = [];
+      ODEN_GROUPS.forEach((g) => {
+        g.items.forEach((it) => {
+          const cnt = Number(state.odenCounts[it.key]) || 0;
+          if (cnt > 0) {
+            const subKcal = Math.round(it.kcal * cnt * mult);
+            const subP = Math.round(it.p * cnt * mult * 10) / 10;
+            const subF = Math.round(it.f * cnt * mult * 10) / 10;
+            const subC = Math.round(it.c * cnt * mult * 10) / 10;
+            const subFiber = Math.round(it.fiber * cnt * mult * 10) / 10;
+            oKcal += subKcal;
+            oP += subP;
+            oF += subF;
+            oC += subC;
+            oFiber += subFiber;
+            const lbl = cnt > 1 ? `${it.name}×${cnt}` : it.name;
+            pickedLabels.push(lbl);
+            breakdown.push({ name: `おでん ${lbl}`, kcal: subKcal, p: subP, f: subF, c: subC, fiber: subFiber });
+          }
+        });
+      });
+
+      $('draftKcal').value = Math.max(0, Math.round(oKcal));
+      $('draftP').value = Math.max(0, Math.round(oP * 10) / 10);
+      $('draftF').value = Math.max(0, Math.round(oF * 10) / 10);
+      $('draftC').value = Math.max(0, Math.round(oC * 10) / 10);
+      $('draftFiber').value = Math.max(0, Math.round(oFiber * 10) / 10);
+      $('draftName').value =
+        pickedLabels.length > 0
+          ? `おでん（${pickedLabels.join('・')}）`
+          : 'おでん（具材未選択）';
+      state.draftItems = breakdown;
+      const itemsBox = $('draftItemsBox');
+      if (itemsBox) {
+        if (breakdown.length > 0) {
+          itemsBox.classList.remove('hidden');
+          $('draftItemsList').innerHTML = breakdown
+            .map(
+              (it) => `
+              <li>
+                <span>${escapeHtml(it.name)}</span>
+                <span><strong>${it.kcal} kcal</strong> (P:${it.p} F:${it.f} C:${it.c})</span>
+              </li>`
+            )
+            .join('');
+        } else {
+          itemsBox.classList.add('hidden');
+        }
+      }
+      renderOdenCustomUi();
+      return;
+    }
+
     let c = state.draftBase.c * mult;
     let fiber = state.draftBase.fiber * mult;
 
@@ -1497,6 +1671,17 @@
     const showRiceCustom = !state.editingMealId && !showRamenCustom && isRiceBowlOrSetMeal(data.name);
     const riceBox = $('riceCustomBox');
     if (riceBox) riceBox.classList.toggle('hidden', !showRiceCustom);
+
+    const showOdenCustom = !state.editingMealId && !showRamenCustom && !showRiceCustom && isOdenCustomMealName(data.name);
+    state.odenCustomActive = showOdenCustom;
+    const odenBox = $('odenCustomBox');
+    if (odenBox) odenBox.classList.toggle('hidden', !showOdenCustom);
+    if (showOdenCustom) {
+      setOdenPreset('classic5');
+      applyDraftCalculations();
+    } else {
+      state.odenCounts = {};
+    }
 
     // バッジ & タイトル
     const badgeMap = {
@@ -2366,6 +2551,39 @@
       resetRiceCustomUi();
       applyDraftCalculations();
     });
+
+    // おでん具材カスタム選択
+    if ($('odenCustomBox')) {
+      $('odenCustomBox').addEventListener('click', (e) => {
+        const addBtn = e.target.closest('[data-oden-add]');
+        if (addBtn) {
+          const key = addBtn.dataset.odenAdd;
+          state.odenCounts[key] = (Number(state.odenCounts[key]) || 0) + 1;
+          applyDraftCalculations();
+          return;
+        }
+        const decBtn = e.target.closest('[data-oden-dec]');
+        if (decBtn) {
+          const key = decBtn.dataset.odenDec;
+          const next = (Number(state.odenCounts[key]) || 0) - 1;
+          if (next <= 0) delete state.odenCounts[key];
+          else state.odenCounts[key] = next;
+          applyDraftCalculations();
+        }
+      });
+    }
+    if ($('btnOdenPreset5')) {
+      $('btnOdenPreset5').addEventListener('click', () => {
+        setOdenPreset('classic5');
+        applyDraftCalculations();
+      });
+    }
+    if ($('btnOdenClear')) {
+      $('btnOdenClear').addEventListener('click', () => {
+        setOdenPreset('clear');
+        applyDraftCalculations();
+      });
+    }
 
     $('btnCancelDraft').addEventListener('click', closeDraft);
 
