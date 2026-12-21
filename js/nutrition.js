@@ -39,7 +39,7 @@ window.NutriSnap = window.NutriSnap || {};
     if (h < 10 && !types.has('breakfast')) return 'breakfast';
     if (h < 15 && !types.has('lunch')) return 'lunch';
     if (h >= 14 && h < 17 && types.has('lunch') && !types.has('snack')) return 'snack';
-    if (h < 22 && !types.has('dinner')) return 'dinner';
+    if (h < 23 && !types.has('dinner')) return 'dinner';
     return 'snack';
   }
 
@@ -264,32 +264,58 @@ window.NutriSnap = window.NutriSnap || {};
   }
 
   /**
-   * 次に食べるおすすめメニューのスコアリング選出
+   * 次に食べるおすすめメニューのスコアリング選出（時間帯・残り食数に応じた1食予算計算）
    */
   function getNextMealRecommendations(summary, options) {
     const opts = options || {};
     const filterTag = opts.tag || 'すべて';
     const mealsToday = opts.mealsToday || [];
-    const nextSlot = getNextMealSlot(mealsToday);
+    const prefText = (opts.preference || '').trim().toLowerCase();
+    const nextSlot = opts.slotOverride || getNextMealSlot(mealsToday);
     const remKcal = summary.remaining.kcal;
     const remP = summary.remaining.p;
     const remF = summary.remaining.f;
     const remC = summary.remaining.c;
     const remFiber = summary.remaining.fiber;
+    const types = new Set(mealsToday.map((m) => m.mealType));
+    const hasDinnerLogged = types.has('dinner');
 
-    // 次の1食に理想的なカロリー予算
+    // 時間帯と残り食数に応じた「次の1食の適正予算」を計算
     let idealKcal;
+    let budgetNote = '';
     if (remKcal <= 0) {
       idealKcal = 120;
-    } else if (remKcal <= 250) {
-      idealKcal = remKcal;
-    } else if (remKcal <= 650) {
-      idealKcal = Math.round(remKcal * 0.9);
-    } else if (remKcal <= 1100) {
-      idealKcal = Math.round(remKcal * 0.58);
+      budgetNote = '目標オーバー中のため超低カロリー調整';
+    } else if (nextSlot === 'snack') {
+      if (!hasDinnerLogged) {
+        idealKcal = remKcal <= 100 ? remKcal : Math.min(200, Math.max(80, Math.round(remKcal * 0.22)));
+        budgetNote = '夕食分のカロリーを残した軽めのおやつ目安';
+      } else {
+        idealKcal = Math.min(240, remKcal);
+        budgetNote = '夕食後の軽め調整目安';
+      }
+    } else if (nextSlot === 'breakfast') {
+      idealKcal = remKcal <= 260 ? remKcal : Math.min(520, Math.max(250, Math.round(remKcal * 0.27)));
+      budgetNote = '昼食・夕食の分を残した朝食目安';
+    } else if (nextSlot === 'lunch') {
+      if (!hasDinnerLogged) {
+        idealKcal = remKcal <= 220 ? remKcal : Math.min(680, Math.round(remKcal * 0.45));
+        budgetNote = '夕食分(約55%)を残した昼食目安';
+      } else {
+        idealKcal = remKcal <= 250 ? remKcal : Math.min(720, Math.round(remKcal * 0.9));
+        budgetNote = '残り枠に合わせた昼食目安';
+      }
     } else {
-      idealKcal = 580;
+      // dinner（1日の最後のメイン食事：残り枠をしっかり活用）
+      idealKcal = remKcal <= 250 ? remKcal : Math.min(780, Math.round(remKcal * 0.92));
+      budgetNote = '1日の残り枠に合わせる夕食目安';
     }
+
+    const slotShare = remKcal > 0 ? Math.min(1, Math.max(0.2, idealKcal / remKcal)) : 0.4;
+    const slotP = Math.max(0, remP * slotShare);
+    const slotF = remF * slotShare;
+    const slotC = remC * slotShare;
+    const slotFiber = Math.max(0, remFiber * slotShare);
 
     const eatenNames = mealsToday.map((m) => (m.name || '').toLowerCase());
 
@@ -301,61 +327,82 @@ window.NutriSnap = window.NutriSnap || {};
     const scored = candidates.map((item) => {
       let score = 50;
       const reasons = [];
+      const maxAllowed = remKcal > 0 ? Math.min(remKcal, Math.max(idealKcal + 90, Math.round(idealKcal * 1.2))) : 170;
+      const fitTolerance = Math.max(120, Math.round(idealKcal * 0.32));
 
-      // 1. カロリー適合度
+      // 1. カロリー適合度（次の1食の適正予算に近いほど高評価）
       if (remKcal > 0) {
-        if (item.kcal <= remKcal) {
+        if (item.kcal <= maxAllowed) {
           const diff = Math.abs(item.kcal - idealKcal);
-          score += Math.max(0, 35 - diff * 0.08);
-          if (item.kcal <= remKcal && diff <= 120) {
-            reasons.push(`残り${remKcal}kcalにぴったり収まります`);
+          score += Math.max(0, 38 - diff * 0.11);
+          if (diff <= fitTolerance) {
+            reasons.push(
+              nextSlot === 'dinner' && remKcal <= 850
+                ? `残り${remKcal}kcalにぴったり収まります`
+                : `${MEAL_TYPE_LABELS[nextSlot] || '次'}の目安(${idealKcal}kcal)にぴったり`
+            );
           }
+        } else if (item.kcal <= remKcal) {
+          // 1日の残り枠内だが、この1食としてはやや重め（次の食の分を圧迫）
+          score -= 18 + (item.kcal - idealKcal) * 0.08;
         } else {
-          // 残りカロリーをオーバーする場合は大きく減点
-          score -= 45 + (item.kcal - remKcal) * 0.15;
+          // 1日の残りカロリーをオーバーする場合は大きく減点
+          score -= 50 + (item.kcal - remKcal) * 0.15;
         }
       } else {
         // すでにオーバー時は超低カロリーを優先
-        score += Math.max(-40, 30 - item.kcal * 0.15);
+        score += Math.max(-40, 32 - item.kcal * 0.16);
         if (item.kcal <= 170) {
           reasons.push('超低カロリーで調整日にぴったり');
         }
       }
 
-      // 2. たんぱく質不足の補完
-      if (remP >= 20 && item.p >= 22) {
+      // 2. たんぱく質不足の補完（この1食の配分に対して評価）
+      if (slotP >= 18 && item.p >= 22) {
         score += 22;
         reasons.push(`不足しがちなたんぱく質を${item.p}g補給`);
-      } else if (remP >= 10 && item.p >= 10) {
+      } else if (slotP >= 10 && item.p >= 10) {
         score += 12;
         if (reasons.length === 0) reasons.push(`たんぱく質${item.p}gをしっかり確保`);
       }
 
       // 3. 脂質コントロール
-      if (remF <= 12 && item.f <= 10) {
+      if (slotF <= 10 && item.f <= 10) {
         score += 18;
         reasons.push(`低脂質(${item.f}g)でバランスを整えます`);
-      } else if (remF <= 10 && item.f > 18) {
+      } else if (slotF <= 8 && item.f > 18) {
         score -= 22;
       }
 
       // 4. 食物繊維の補完
-      if (remFiber >= 8 && item.fiber >= 4.5) {
+      if (slotFiber >= 4 && item.fiber >= 4.5) {
         score += 12;
         reasons.push(`食物繊維${item.fiber}gで満足感アップ`);
       }
 
       // 5. 炭水化物コントロール
-      if (remC <= 30 && item.c > 60) {
+      if (slotC <= 25 && item.c > 60) {
         score -= 15;
       }
 
       // 6. 時間帯（朝/昼/夕/間食）との相性
       if (item.mealTypes && item.mealTypes.includes(nextSlot)) {
-        score += 12;
+        score += 16;
+      } else if (nextSlot === 'snack') {
+        score -= 16;
       }
 
-      // 7. 今日すでに食べたものと被っていたら減点
+      // 7. キーワード希望との一致（ローカル検索強化）
+      if (prefText) {
+        const hay = `${item.name} ${item.tip || ''} ${item.tag || ''}`.toLowerCase();
+        const keywords = prefText.split(/[\s　、,・]+/).filter((k) => k.length >= 2);
+        if (keywords.some((k) => hay.includes(k))) {
+          score += 22;
+          reasons.unshift('ご希望条件にマッチ');
+        }
+      }
+
+      // 8. 今日すでに食べたものと被っていたら減点
       const lowered = item.name.toLowerCase();
       if (eatenNames.some((en) => en && (en.includes(lowered.slice(0, 4)) || lowered.includes(en.slice(0, 4))))) {
         score -= 18;
@@ -366,11 +413,17 @@ window.NutriSnap = window.NutriSnap || {};
           ? reasons.slice(0, 2).join('・')
           : `${item.kcal}kcal・P${item.p}gでバランス良く満たされます`;
 
+      const fitsBudget =
+        remKcal <= 0
+          ? item.kcal <= 170
+          : item.kcal <= maxAllowed && Math.abs(item.kcal - idealKcal) <= fitTolerance;
+
       return {
         ...item,
+        mealSlot: nextSlot,
         score,
         matchReason: reasonText,
-        fitsBudget: remKcal <= 0 ? item.kcal <= 170 : item.kcal <= remKcal
+        fitsBudget
       };
     });
 
@@ -380,7 +433,349 @@ window.NutriSnap = window.NutriSnap || {};
       nextSlot,
       nextSlotLabel: MEAL_TYPE_LABELS[nextSlot] || '次の食事',
       idealKcal,
+      budgetNote,
       items: scored.slice(0, opts.limit || 4)
+    };
+  }
+
+  /**
+   * 残りカロリー・PFCを「昼食＋夕食」に分割しておすすめメニューを選出
+   */
+  function getSplitMealRecommendations(summary, options) {
+    const opts = options || {};
+    const filterTag = opts.tag || 'すべて';
+    const mealsToday = opts.mealsToday || [];
+    const lunchRatio = Math.min(0.7, Math.max(0.3, Number(opts.lunchRatio) || 0.45));
+    const dinnerRatio = Math.round((1 - lunchRatio) * 100) / 100;
+    const limitPerSlot = opts.limitPerSlot || 2;
+
+    const remKcal = summary.remaining.kcal;
+    const remP = summary.remaining.p;
+    const remF = summary.remaining.f;
+    const remC = summary.remaining.c;
+    const remFiber = summary.remaining.fiber;
+
+    const lunchBudgetKcal = remKcal > 0 ? Math.round(remKcal * lunchRatio) : 160;
+    const dinnerBudgetKcal = remKcal > 0 ? Math.max(0, remKcal - lunchBudgetKcal) : 160;
+
+    const eatenNames = mealsToday.map((m) => (m.name || '').toLowerCase());
+    const hasLunchLogged = mealsToday.some((m) => m.mealType === 'lunch');
+    const hasDinnerLogged = mealsToday.some((m) => m.mealType === 'dinner');
+
+    let baseCandidates = NS.RECOMMENDATIONS.slice();
+    if (filterTag !== 'すべて') {
+      baseCandidates = baseCandidates.filter((item) => item.tag === filterTag);
+    }
+
+    function scoreForSlot(candidates, slot, budgetKcal, ratio, excludeIds) {
+      const slotP = Math.max(0, remP * ratio);
+      const slotF = remF * ratio;
+      const slotC = remC * ratio;
+      const slotFiber = Math.max(0, remFiber * ratio);
+      const slotLabel = slot === 'lunch' ? '昼食' : '夕食';
+
+      const scored = candidates
+        .filter((item) => !excludeIds.has(item.id))
+        .map((item) => {
+          let score = 50;
+          const reasons = [];
+
+          if (remKcal > 0) {
+            const maxAllowed = Math.max(budgetKcal + 80, Math.round(budgetKcal * 1.15));
+            const diff = Math.abs(item.kcal - budgetKcal);
+            if (item.kcal <= maxAllowed) {
+              score += Math.max(0, 38 - diff * 0.11);
+              if (diff <= 110) {
+                reasons.push(`${slotLabel}目安(${budgetKcal}kcal)にぴったり`);
+              } else if (item.kcal <= budgetKcal) {
+                reasons.push(`${slotLabel}枠(${budgetKcal}kcal)に余裕をもって収まります`);
+              }
+            } else {
+              score -= 38 + (item.kcal - budgetKcal) * 0.14;
+            }
+          } else {
+            score += Math.max(-40, 30 - item.kcal * 0.15);
+            if (item.kcal <= 180) {
+              reasons.push('超低カロリーで調整日にぴったり');
+            }
+          }
+
+          if (slotP >= 15 && item.p >= 18) {
+            score += 20;
+            reasons.push(`たんぱく質${item.p}g補給`);
+          } else if (slotP >= 8 && item.p >= 10) {
+            score += 10;
+          }
+
+          if (slotF <= 10 && item.f <= 10) {
+            score += 16;
+            reasons.push(`低脂質(${item.f}g)`);
+          } else if (slotF <= 8 && item.f > 18) {
+            score -= 20;
+          }
+
+          if (slotFiber >= 4 && item.fiber >= 4) {
+            score += 10;
+            if (reasons.length < 2) reasons.push(`食物繊維${item.fiber}g`);
+          }
+
+          if (slotC <= 25 && item.c > 65) {
+            score -= 14;
+          }
+
+          if (item.mealTypes && item.mealTypes.includes(slot)) {
+            score += 14;
+          }
+
+          const lowered = item.name.toLowerCase();
+          if (eatenNames.some((en) => en && (en.includes(lowered.slice(0, 4)) || lowered.includes(en.slice(0, 4))))) {
+            score -= 18;
+          }
+
+          const reasonText =
+            reasons.length > 0
+              ? reasons.slice(0, 2).join('・')
+              : `${item.kcal}kcal・P${item.p}gで${slotLabel}にバランス良好`;
+
+          return {
+            ...item,
+            mealSlot: slot,
+            score,
+            matchReason: reasonText,
+            fitsBudget: remKcal <= 0 ? item.kcal <= 180 : item.kcal <= Math.max(budgetKcal + 80, Math.round(budgetKcal * 1.15))
+          };
+        });
+
+      scored.sort((a, b) => b.score - a.score);
+      return scored.slice(0, limitPerSlot);
+    }
+
+    const lunchItems = scoreForSlot(baseCandidates, 'lunch', lunchBudgetKcal, lunchRatio, new Set());
+    const usedIds = new Set(lunchItems.map((it) => it.id));
+    let dinnerItems = scoreForSlot(baseCandidates, 'dinner', dinnerBudgetKcal, dinnerRatio, usedIds);
+    // 絞り込みカテゴリで候補が少ない場合は重複を許容してフォールバック
+    if (dinnerItems.length === 0 && baseCandidates.length > 0) {
+      dinnerItems = scoreForSlot(baseCandidates, 'dinner', dinnerBudgetKcal, dinnerRatio, new Set());
+    }
+
+    let combo = null;
+    if (lunchItems.length > 0 && dinnerItems.length > 0) {
+      const l = lunchItems[0];
+      const d = dinnerItems[0];
+      const totalKcal = Math.round(l.kcal + d.kcal);
+      combo = {
+        lunchName: l.name,
+        dinnerName: d.name,
+        lunchKcal: l.kcal,
+        dinnerKcal: d.kcal,
+        kcal: totalKcal,
+        p: Math.round((l.p + d.p) * 10) / 10,
+        f: Math.round((l.f + d.f) * 10) / 10,
+        c: Math.round((l.c + d.c) * 10) / 10,
+        fiber: Math.round(((l.fiber || 0) + (d.fiber || 0)) * 10) / 10,
+        remainingAfter: Math.round(remKcal - totalKcal)
+      };
+    }
+
+    return {
+      lunchRatio,
+      dinnerRatio,
+      lunchBudgetKcal,
+      dinnerBudgetKcal,
+      lunchItems,
+      dinnerItems,
+      combo,
+      hasLunchLogged,
+      hasDinnerLogged
+    };
+  }
+
+  /**
+   * その日に食べた食事と運動を分析し、次に食べるものの具体的アドバイスを生成
+   */
+  function analyzeDayAndAdvise(summary, mealsToday, exercisesToday) {
+    const meals = mealsToday || [];
+    const nextSlot = getNextMealSlot(meals);
+    const nextSlotLabel = MEAL_TYPE_LABELS[nextSlot] || '次の食事';
+    const burnedKcal = summary.burned ? summary.burned.kcal : 0;
+
+    if (meals.length === 0) {
+      const tags = [{ text: '📝 記録待ち', tone: 'neutral' }];
+      if (burnedKcal > 0) {
+        tags.push({ text: `🔥 運動 ${burnedKcal}kcal消費`, tone: 'good' });
+      }
+      return {
+        mode: 'local',
+        nextSlotLabel,
+        tags,
+        diagnosis:
+          burnedKcal > 0
+            ? `今日はすでに運動で ${burnedKcal.toLocaleString()} kcal 消費しています。まだ食事の記録はありません。`
+            : 'まだ今日の食事記録がありません。1食目を記録すると、食べた内容に合わせて次のおすすめアドバイスが自動で表示されます。',
+        nextEat:
+          burnedKcal > 0
+            ? '運動後の回復に向けて、まずは「たんぱく質 20g前後＋主食（ごはん・おにぎり・パン等）」をしっかり補給しましょう。'
+            : `まずは${nextSlotLabel}で「主食＋たんぱく質（卵・魚・肉・納豆・ヨーグルト等）」を組み合わせると、1日の代謝と満足感が安定します。`,
+        caution: ''
+      };
+    }
+
+    const joinedNames = meals.map((m) => m.name || '').join(' ');
+    const hasRamenOrNoodle = /ラーメン|らーめん|二郎|家系|山岡家|つけ麺|まぜそば|油そば|担々麺|カップ麺|カップヌードル|袋麺|焼きそば|うどん|そば|パスタ|スパゲッティ/.test(joinedNames);
+    const hasFriedOrHeavy = /唐揚げ|からあげ|ファミチキ|ななチキ|Lチキ|フライドチキン|とんかつ|カツ|天ぷら|かき揚げ|コロッケ|メンチ|フライ|ポテト|ハンバーガー|ビッグマック|マック|ケンタッキー|ピザ|カルビ|スペアリブ|角煮/.test(joinedNames);
+    const hasSweetOrSnack = /メロンパン|デニッシュ|クロワッサン|ドーナツ|ケーキ|チョコ|ポテチ|ポテトチップス|アイス|スーパーカップ|パルム|クッキー|スナック|シュークリーム|プリン|エクレア|コーラ|カルピス|ミルクティー|エナジー/.test(joinedNames);
+    const hasAlcohol = /ビール|ハイボール|チューハイ|レモンサワー|ワイン|日本酒/.test(joinedNames);
+    const hasVegOrFish = /サラダ|野菜|ブロッコリー|ほうれん草|小松菜|トマト|キャベツ|味噌汁|豚汁|スープ|鍋|焼き魚|鮭|サバ|刺身|寿司|豆腐|納豆|枝豆|ひじき|きんぴら|オートミール/.test(joinedNames);
+
+    const remKcal = summary.remaining.kcal;
+    const remP = summary.remaining.p;
+    const remF = summary.remaining.f;
+    const remFiber = summary.remaining.fiber;
+    const pctP = summary.pct.p;
+    const pctF = summary.pct.f;
+    const pctC = summary.pct.c;
+    const pctFiber = summary.pct.fiber;
+
+    const tags = [];
+    const diagParts = [];
+    const nextEatParts = [];
+    const cautionParts = [];
+
+    if (remKcal < 0) {
+      tags.push({ text: `⚠️ ${Math.abs(remKcal)}kcal超過`, tone: 'danger' });
+    } else if (remKcal <= 250) {
+      tags.push({ text: `✅ 残り ${remKcal}kcal`, tone: 'good' });
+    }
+
+    const highFat = pctF >= 80 || summary.pfcRatio.f >= 35 || remF <= 12;
+    if (highFat) {
+      tags.push({ text: remF < 0 ? `⚠️ 脂質 ${Math.abs(remF).toFixed(0)}g超過` : `⚠️ 脂質高め (${pctF}%)`, tone: remF < 0 ? 'danger' : 'warn' });
+    }
+    if (hasRamenOrNoodle) {
+      tags.push({ text: '🧂 塩分控えめ推奨', tone: 'warn' });
+    }
+
+    const lowProtein = remP >= 22 && pctP < 75;
+    if (lowProtein) {
+      tags.push({ text: `💪 たんぱく質 残り${Math.round(remP)}g`, tone: 'info' });
+    } else if (pctP >= 75 && pctP <= 130) {
+      tags.push({ text: '💪 たんぱく質 順調', tone: 'good' });
+    }
+
+    const lowFiber = remFiber >= 8 && pctFiber < 60;
+    if (lowFiber) {
+      tags.push({ text: '🥬 野菜・繊維不足', tone: 'info' });
+    }
+
+    const highCarb = pctC >= 85 || summary.pfcRatio.c >= 65;
+    if (highCarb && !highFat) {
+      tags.push({ text: '🍚 炭水化物やや多め', tone: 'warn' });
+    }
+
+    if (burnedKcal > 0) {
+      tags.push({ text: `🔥 運動 ${burnedKcal}kcal反映`, tone: 'good' });
+    }
+
+    const patternLabels = [];
+    if (hasRamenOrNoodle) patternLabels.push('麺類・ラーメン系');
+    if (hasFriedOrHeavy) patternLabels.push('揚げ物・こってり系');
+    if (hasSweetOrSnack) patternLabels.push('パン・甘いもの/間食');
+    if (hasAlcohol) patternLabels.push('お酒');
+
+    if (patternLabels.length > 0) {
+      let line = `今日は${patternLabels.slice(0, 2).join('や')}が含まれており、`;
+      if (highFat && hasRamenOrNoodle) {
+        line += `脂質（目標の${pctF}%）と塩分が高めの傾向です。`;
+      } else if (highFat) {
+        line += `脂質が目標の${pctF}%まで進んでいます。`;
+      } else if (highCarb) {
+        line += '炭水化物（糖質）が中心のバランスになっています。';
+      } else {
+        line += `ここまでの食事は計 ${summary.consumed.kcal.toLocaleString()} kcal です。`;
+      }
+      diagParts.push(line);
+    } else if (hasVegOrFish && !highFat && pctP >= 40) {
+      diagParts.push('ここまでは魚・野菜・高たんぱく食材が入った、とても良いバランスです！');
+    } else {
+      diagParts.push(`ここまで ${meals.length}食（計 ${summary.consumed.kcal.toLocaleString()} kcal）を記録しています。`);
+    }
+
+    const lacking = [];
+    if (lowProtein) lacking.push(`たんぱく質（残り${Math.round(remP)}g）`);
+    if (lowFiber) lacking.push(`食物繊維（残り${Math.round(remFiber)}g）`);
+    if (lacking.length > 0) {
+      diagParts.push(`一方、${lacking.join('と')}がまだ不足気味です。`);
+    }
+    if (burnedKcal > 0) {
+      diagParts.push(`運動で ${burnedKcal} kcal 消費できているのも素晴らしいです！`);
+    }
+
+    if (remKcal <= 0) {
+      nextEatParts.push(
+        `すでに今日の目標を少し上回っているため、次の${nextSlotLabel}は「温かい味噌汁・わかめスープ・冷奴・枝豆・無糖のお茶」など胃腸に優しい低カロリー食材で軽く整えるのがおすすめです。`
+      );
+      cautionParts.push('脂質や糖質の多い夜食・間食は控え、明日〜2日かけてゆるく平均を整えましょう。');
+    } else if (remKcal <= 250) {
+      if (lowProtein) {
+        nextEatParts.push(
+          `残り ${remKcal} kcal でたんぱく質を補うなら「サラダチキン・ギリシャヨーグルト・ゆで卵・冷奴」など低脂質＆高たんぱくな軽食がぴったりです。`
+        );
+      } else {
+        nextEatParts.push(
+          `残り ${remKcal} kcal と目標間近なので、「野菜スープ・味噌汁・おにぎり1個・果物」などで軽やかに締めると綺麗に収まります。`
+        );
+      }
+    } else if (highFat && lowProtein) {
+      nextEatParts.push(
+        `次の${nextSlotLabel}は「低脂質＋高たんぱく」が最優先！鶏むね肉・ささみ・赤身の刺身（まぐろ等）・焼き鮭・豆腐・納豆を中心に選びましょう。`
+      );
+    } else if (highFat) {
+      nextEatParts.push(
+        `次の${nextSlotLabel}は「脂質控えめの和食・蒸し料理」がおすすめ。そば・焼き魚・お茶漬け・野菜スープなどでさっぱり整えましょう。`
+      );
+    } else if (lowProtein && highCarb) {
+      nextEatParts.push(
+        `炭水化物が先行しているため、次の${nextSlotLabel}は「主菜（肉・魚・卵・大豆）メイン＋ごはん少なめ」にすると1日のPFCバランスが一気に整います。`
+      );
+    } else if (lowProtein) {
+      nextEatParts.push(
+        `次の${nextSlotLabel}はたんぱく質（残り${Math.round(remP)}g）をしっかり補給できる「焼き魚定食・海鮮丼・親子丼・鶏むね料理」などがぴったりです。`
+      );
+    } else if (lowFiber) {
+      nextEatParts.push(
+        `次の${nextSlotLabel}は「具だくさん味噌汁・豚汁・サラダ・きのこ・海藻・玄米/もち麦」など食物繊維をプラスするとさらに理想的です。`
+      );
+    } else {
+      nextEatParts.push(
+        `とても良いペースです！次の${nextSlotLabel}は残り ${remKcal.toLocaleString()} kcal の範囲で、主食＋主菜＋野菜のそろった定食スタイルがおすすめです。`
+      );
+    }
+
+    if (remKcal > 0) {
+      if (hasRamenOrNoodle && highFat) {
+        cautionParts.push('揚げ物・マヨネーズ系・濃い味付けは控えめにし、野菜・海藻と水分で塩分リセットを意識しましょう。');
+      } else if (highFat) {
+        cautionParts.push('揚げ物・クリーム系・菓子パン・マヨネーズなど脂質の多いメニューは控えめにすると綺麗に収まります。');
+      } else if (hasRamenOrNoodle) {
+        cautionParts.push('塩分が多めになりやすいため、次は薄味＆野菜や果物を少し添えるとむくみ予防になります。');
+      } else if (highCarb) {
+        cautionParts.push('麺＋丼の重ね食べや甘い飲み物は控え、おかず中心で満足感を出すのがコツです。');
+      } else if (hasAlcohol) {
+        cautionParts.push('お酒を飲んだ日は水分をしっかり摂り、おつまみは枝豆・冷奴・焼き鳥（塩）など低脂質にすると翌朝スッキリします。');
+      }
+    }
+
+    if (tags.length === 0) {
+      tags.push({ text: '✨ バランス良好', tone: 'good' });
+    }
+
+    return {
+      mode: 'local',
+      nextSlotLabel,
+      tags: tags.slice(0, 4),
+      diagnosis: diagParts.join(' '),
+      nextEat: nextEatParts.join(' '),
+      caution: cautionParts.join(' ')
     };
   }
 
@@ -391,6 +786,8 @@ window.NutriSnap = window.NutriSnap || {};
     calculateRecommendedTargets,
     summarizeDay,
     getRemainingAllowanceGuide,
-    getNextMealRecommendations
+    getNextMealRecommendations,
+    getSplitMealRecommendations,
+    analyzeDayAndAdvise
   };
 })(window.NutriSnap);

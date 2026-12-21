@@ -398,53 +398,221 @@ ${hintText ? `ユーザーからの補足メモ: 「${hintText}」` : ''}
   }
 
   /**
-   * 次に食べるAIカスタム提案
+   * 今日の食事・運動を分析して次のおすすめをAI提案（次の1食 / 昼＋夕分割対応）
    */
-  async function generateAiRecommendations(summary, mealsToday, preferenceText, settings) {
+  async function generateAiRecommendations(summary, mealsToday, preferenceText, settings, exercisesToday, options) {
+    const opts = options || {};
+    const recMode = opts.recMode === 'split' ? 'split' : 'single';
+    const lunchRatio = Math.min(0.7, Math.max(0.3, Number(opts.lunchRatio) || 0.45));
     const apiKey = settings && settings.geminiApiKey && settings.geminiApiKey.trim();
+    const localAnalysis =
+      NS.Nutrition && NS.Nutrition.analyzeDayAndAdvise
+        ? NS.Nutrition.analyzeDayAndAdvise(summary, mealsToday, exercisesToday)
+        : null;
 
     if (!apiKey) {
-      await new Promise((r) => setTimeout(r, 450));
+      await new Promise((r) => setTimeout(r, 380));
       const pref = (preferenceText || '').trim();
-      let tag = 'すべて';
+      let tag = opts.tag || 'すべて';
       if (/コンビニ|セブン|ローソン|ファミマ/.test(pref)) tag = 'コンビニ';
       else if (/自炊|家|作|簡単|レシピ/.test(pref)) tag = '自炊';
       else if (/外食|店|定食|ランチ/.test(pref)) tag = '外食';
       else if (/軽|おやつ|間食|夜食|少し/.test(pref)) tag = '軽食';
 
+      if (recMode === 'split' && NS.Nutrition.getSplitMealRecommendations) {
+        const splitRec = NS.Nutrition.getSplitMealRecommendations(summary, {
+          tag,
+          mealsToday,
+          lunchRatio,
+          limitPerSlot: 2
+        });
+        return {
+          mode: 'local',
+          split: true,
+          lunchRatio: splitRec.lunchRatio,
+          dinnerRatio: splitRec.dinnerRatio,
+          lunchBudgetKcal: splitRec.lunchBudgetKcal,
+          dinnerBudgetKcal: splitRec.dinnerBudgetKcal,
+          lunchItems: splitRec.lunchItems,
+          dinnerItems: splitRec.dinnerItems,
+          combo: splitRec.combo,
+          analysis: localAnalysis ? localAnalysis.diagnosis : '',
+          nextEat: localAnalysis ? localAnalysis.nextEat : '',
+          caution: localAnalysis ? localAnalysis.caution : '',
+          advice: pref
+            ? `「${pref}」のご希望と残り${Math.max(0, summary.remaining.kcal)}kcalを昼(約${splitRec.lunchBudgetKcal}kcal)・夕(約${splitRec.dinnerBudgetKcal}kcal)に配分しました。`
+            : `残り${Math.max(0, summary.remaining.kcal)}kcalを昼(約${splitRec.lunchBudgetKcal}kcal)と夕(約${splitRec.dinnerBudgetKcal}kcal)に分けて厳選しました。`
+        };
+      }
+
       const rec = NS.Nutrition.getNextMealRecommendations(summary, {
         tag,
         mealsToday,
+        preference: pref,
         limit: 3
       });
 
       return {
         mode: 'local',
+        split: false,
+        analysis: localAnalysis ? localAnalysis.diagnosis : '',
+        nextEat: localAnalysis ? localAnalysis.nextEat : '',
+        caution: localAnalysis ? localAnalysis.caution : '',
         advice: pref
-          ? `「${pref}」のご希望と残り${Math.max(0, summary.remaining.kcal)}kcal・不足栄養素から厳選しました（Gemini APIキーを設定するとAIによる完全オーダーメイド提案が使えます）。`
-          : `残り${Math.max(0, summary.remaining.kcal)}kcalと不足している栄養素から最適な3品を選びました。`,
+          ? `「${pref}」のご希望と次の${rec.nextSlotLabel}目安(約${rec.idealKcal}kcal)・不足栄養素から厳選しました（AI設定にGemini APIキーを入れると、食べたメニューごとの詳細分析が使えます）。`
+          : `次の${rec.nextSlotLabel}目安(約${rec.idealKcal}kcal)と不足している栄養素から最適な3品を選びました。`,
         items: rec.items
       };
     }
 
     const eatenSummary =
       mealsToday.length > 0
-        ? mealsToday.map((m) => `・${m.name} (${m.kcal}kcal)`).join('\n')
-        : 'まだ本日の記録はありません';
+        ? mealsToday
+            .map((m) => `・[${NS.Nutrition.MEAL_TYPE_LABELS[m.mealType] || '食事'} ${m.time || ''}] ${m.name} (${m.kcal}kcal / P:${m.p}g F:${m.f}g C:${m.c}g 繊維:${m.fiber || 0}g)`)
+            .join('\n')
+        : 'まだ本日の食事記録はありません';
 
-    const prompt = `あなたは親しみやすい日本の管理栄養士AIです。ユーザーの今日の食事状況と残り栄養素に合わせて、次に食べるおすすめの食事を3つ提案してください。
+    const exerciseSummary =
+      exercisesToday && exercisesToday.length > 0
+        ? exercisesToday.map((ex) => `・${ex.name} (${ex.minutes}分 / -${ex.kcal}kcal)`).join('\n')
+        : '運動記録なし';
+
+    if (recMode === 'split') {
+      const remKcal = summary.remaining.kcal;
+      const lunchBudgetKcal = remKcal > 0 ? Math.round(remKcal * lunchRatio) : 160;
+      const dinnerBudgetKcal = remKcal > 0 ? Math.max(0, remKcal - lunchBudgetKcal) : 160;
+      const splitPrompt = `あなたは親しみやすい日本の管理栄養士AIです。ユーザーが今日食べたメニューと運動記録を分析し、残りのカロリー枠を「昼食（目安 約${lunchBudgetKcal}kcal）」と「夕食（目安 約${dinnerBudgetKcal}kcal）」の2食に分割して、それぞれの最適メニューを2品ずつ（計4品）提案してください。
 
 【今日の状況】
-- 目標: ${summary.targets.kcal}kcal (P:${summary.targets.p}g / F:${summary.targets.f}g / C:${summary.targets.c}g / 食物繊維:${summary.targets.fiber}g)
-- 摂取済: ${summary.consumed.kcal}kcal (P:${summary.consumed.p}g / F:${summary.consumed.f}g / C:${summary.consumed.c}g / 食物繊維:${summary.consumed.fiber}g)
-- 残り: ${summary.remaining.kcal}kcal (P:${summary.remaining.p}g / F:${summary.remaining.f}g / C:${summary.remaining.c}g / 食物繊維:${summary.remaining.fiber}g)
+- 1日の目標: ${summary.targets.kcal}kcal (P:${summary.targets.p}g / F:${summary.targets.f}g / C:${summary.targets.c}g / 食物繊維:${summary.targets.fiber}g)
+- 食事摂取計: ${summary.consumed.kcal}kcal (P:${summary.consumed.p}g / F:${summary.consumed.f}g / C:${summary.consumed.c}g / 食物繊維:${summary.consumed.fiber}g)
+- 運動消費計: ${summary.burned ? summary.burned.kcal : 0}kcal
+- 実質残り枠: ${remKcal}kcal (P残り:${summary.remaining.p}g / F残り:${summary.remaining.f}g / C残り:${summary.remaining.c}g / 繊維残り:${summary.remaining.fiber}g)
+- 昼食の配分目安: 約${lunchBudgetKcal}kcal (${Math.round(lunchRatio * 100)}%)
+- 夕食の配分目安: 約${dinnerBudgetKcal}kcal (${Math.round((1 - lunchRatio) * 100)}%)
 - 今日食べたもの:
 ${eatenSummary}
-- ユーザーの気分・条件: ${preferenceText || '特になし（手軽で美味しいもの）'}
+- 今日の運動:
+${exerciseSummary}
+- ユーザーの気分・リクエスト: ${preferenceText || '特になし（昼と夕の合計で1日のバランスが綺麗に整う提案）'}
 
-以下のJSONスキーマのみを返してください:
+以下のJSONスキーマのみを返してください（マークダウンや余計な説明不要）:
 {
-  "advice": "今の栄養状況を踏まえた全体アドバイス（60文字以内）",
+  "analysis": "今日食べた内容や栄養傾向を踏まえた分析コメント（70〜110文字）",
+  "nextEat": "昼食と夕食にどう振り分けて食べると良いかの具体的アドバイス（60〜100文字）",
+  "caution": "控えめにすると良いもの・食べ方のコツ（50文字以内、不要なら空文字）",
+  "advice": "昼＋夕プランのひと言まとめ（55文字以内）",
+  "lunchItems": [
+    {
+      "name": "昼食向けメニュー名（日本語）",
+      "tag": "コンビニ" または "自炊" または "外食" または "軽食",
+      "icon": "料理に合う絵文字1文字",
+      "kcal": 整数,
+      "p": 小数1桁,
+      "f": 小数1桁,
+      "c": 小数1桁,
+      "fiber": 小数1桁,
+      "matchReason": "昼食枠に対しておすすめな理由（45文字以内）",
+      "tip": "選び方のコツ（55文字以内）"
+    }
+  ],
+  "dinnerItems": [
+    {
+      "name": "夕食向けメニュー名（日本語）",
+      "tag": "コンビニ" または "自炊" または "外食" または "軽食",
+      "icon": "料理に合う絵文字1文字",
+      "kcal": 整数,
+      "p": 小数1桁,
+      "f": 小数1桁,
+      "c": 小数1桁,
+      "fiber": 小数1桁,
+      "matchReason": "夕食枠に対しておすすめな理由（45文字以内）",
+      "tip": "選び方のコツ（55文字以内）"
+    }
+  ]
+}`;
+
+      const res = await callGemini(apiKey, settings.geminiModel, [{ text: splitPrompt }]);
+      const mapItems = (arr, slot, budget) =>
+        Array.isArray(arr)
+          ? arr.slice(0, 2).map((it, i) => ({
+              id: 'ai_split_' + slot + '_' + Date.now() + '_' + i,
+              mealSlot: slot,
+              name: String(it.name || 'おすすめメニュー'),
+              tag: String(it.tag || 'AI提案'),
+              icon: String(it.icon || '✨'),
+              kcal: Math.round(Number(it.kcal) || 0),
+              p: Math.round((Number(it.p) || 0) * 10) / 10,
+              f: Math.round((Number(it.f) || 0) * 10) / 10,
+              c: Math.round((Number(it.c) || 0) * 10) / 10,
+              fiber: Math.round((Number(it.fiber) || 0) * 10) / 10,
+              matchReason: String(it.matchReason || `${slot === 'lunch' ? '昼食' : '夕食'}目安にぴったりです`),
+              tip: String(it.tip || ''),
+              fitsBudget: remKcal <= 0 ? (Number(it.kcal) || 0) <= 180 : (Number(it.kcal) || 0) <= Math.max(budget + 80, Math.round(budget * 1.15))
+            }))
+          : [];
+
+      const lunchItems = mapItems(res.lunchItems, 'lunch', lunchBudgetKcal);
+      const dinnerItems = mapItems(res.dinnerItems, 'dinner', dinnerBudgetKcal);
+      let combo = null;
+      if (lunchItems.length > 0 && dinnerItems.length > 0) {
+        const l = lunchItems[0];
+        const d = dinnerItems[0];
+        const totalKcal = Math.round(l.kcal + d.kcal);
+        combo = {
+          lunchName: l.name,
+          dinnerName: d.name,
+          lunchKcal: l.kcal,
+          dinnerKcal: d.kcal,
+          kcal: totalKcal,
+          p: Math.round((l.p + d.p) * 10) / 10,
+          f: Math.round((l.f + d.f) * 10) / 10,
+          c: Math.round((l.c + d.c) * 10) / 10,
+          fiber: Math.round(((l.fiber || 0) + (d.fiber || 0)) * 10) / 10,
+          remainingAfter: Math.round(remKcal - totalKcal)
+        };
+      }
+
+      return {
+        mode: 'gemini',
+        split: true,
+        lunchRatio,
+        dinnerRatio: Math.round((1 - lunchRatio) * 100) / 100,
+        lunchBudgetKcal,
+        dinnerBudgetKcal,
+        lunchItems,
+        dinnerItems,
+        combo,
+        analysis: String(res.analysis || (localAnalysis ? localAnalysis.diagnosis : '')),
+        nextEat: String(res.nextEat || (localAnalysis ? localAnalysis.nextEat : '')),
+        caution: String(res.caution || ''),
+        advice: String(res.advice || `残り枠を昼(約${lunchBudgetKcal}kcal)＋夕(約${dinnerBudgetKcal}kcal)に配分しました！`)
+      };
+    }
+
+    const singleGuide = NS.Nutrition.getNextMealRecommendations(summary, { mealsToday, limit: 1 });
+    const prompt = `あなたは親しみやすい日本の管理栄養士AIです。ユーザーが今日食べたメニューと運動記録を具体的に分析し、次に食べるべき「${singleGuide.nextSlotLabel}」のアドバイスとおすすめメニュー3品を提案してください。
+
+【今日の状況】
+- 1日の目標: ${summary.targets.kcal}kcal (P:${summary.targets.p}g / F:${summary.targets.f}g / C:${summary.targets.c}g / 食物繊維:${summary.targets.fiber}g)
+- 食事摂取計: ${summary.consumed.kcal}kcal (P:${summary.consumed.p}g / F:${summary.consumed.f}g / C:${summary.consumed.c}g / 食物繊維:${summary.consumed.fiber}g)
+- 運動消費計: ${summary.burned ? summary.burned.kcal : 0}kcal
+- 1日の実質残り枠: ${summary.remaining.kcal}kcal (P残り:${summary.remaining.p}g / F残り:${summary.remaining.f}g / C残り:${summary.remaining.c}g / 繊維残り:${summary.remaining.fiber}g)
+- 次の食事区分と1食目安: ${singleGuide.nextSlotLabel}（目安 約${singleGuide.idealKcal}kcal・${singleGuide.budgetNote}）
+- 今日食べたもの:
+${eatenSummary}
+- 今日の運動:
+${exerciseSummary}
+- ユーザーの気分・リクエスト: ${preferenceText || '特になし（今日食べた内容を踏まえて最適な提案）'}
+
+※ 1日の残り枠が大きくても、次の「${singleGuide.nextSlotLabel}」1食で食べすぎず、目安（約${singleGuide.idealKcal}kcal前後）に収まる現実的なメニューを提案してください。
+
+以下のJSONスキーマのみを返してください（マークダウンや余計な説明不要）:
+{
+  "analysis": "今日食べた具体的なメニュー名や栄養傾向（脂質・糖質・塩分・不足栄養素など）を踏まえた分析コメント（70〜110文字）",
+  "nextEat": "次の${singleGuide.nextSlotLabel}で選ぶと良い食材・料理の方向性アドバイス（60〜100文字）",
+  "caution": "次の食事で控えめにすると良いもの・食べ方のコツ（50文字以内、不要なら空文字）",
+  "advice": "全体のひと言まとめ（50文字以内）",
   "items": [
     {
       "name": "具体的なメニュー名（日本語）",
@@ -455,16 +623,18 @@ ${eatenSummary}
       "f": 小数1桁,
       "c": 小数1桁,
       "fiber": 小数1桁,
-      "matchReason": "なぜ今これがおすすめか（40文字以内）",
+      "matchReason": "今日食べた内容と${singleGuide.nextSlotLabel}目安に対してなぜおすすめか（45文字以内）",
       "tip": "選び方のコツや簡単アレンジ（55文字以内）"
     }
   ]
 }`;
 
     const res = await callGemini(apiKey, settings.geminiModel, [{ text: prompt }]);
+    const fitTol = Math.max(120, Math.round(singleGuide.idealKcal * 0.32));
     const items = Array.isArray(res.items)
       ? res.items.slice(0, 4).map((it, i) => ({
           id: 'ai_rec_' + Date.now() + '_' + i,
+          mealSlot: singleGuide.nextSlot,
           name: String(it.name || 'おすすめメニュー'),
           tag: String(it.tag || 'AI提案'),
           icon: String(it.icon || '✨'),
@@ -473,15 +643,22 @@ ${eatenSummary}
           f: Math.round((Number(it.f) || 0) * 10) / 10,
           c: Math.round((Number(it.c) || 0) * 10) / 10,
           fiber: Math.round((Number(it.fiber) || 0) * 10) / 10,
-          matchReason: String(it.matchReason || '残りカロリーとPFCバランスに最適です'),
+          matchReason: String(it.matchReason || `${singleGuide.nextSlotLabel}の目安とPFCバランスに最適です`),
           tip: String(it.tip || ''),
-          fitsBudget: summary.remaining.kcal <= 0 ? (Number(it.kcal) || 0) <= 180 : (Number(it.kcal) || 0) <= summary.remaining.kcal
+          fitsBudget:
+            summary.remaining.kcal <= 0
+              ? (Number(it.kcal) || 0) <= 180
+              : (Number(it.kcal) || 0) <= summary.remaining.kcal && Math.abs((Number(it.kcal) || 0) - singleGuide.idealKcal) <= fitTol
         }))
       : [];
 
     return {
       mode: 'gemini',
-      advice: String(res.advice || '現在の栄養バランスに合わせてAIが提案しました！'),
+      split: false,
+      analysis: String(res.analysis || (localAnalysis ? localAnalysis.diagnosis : '')),
+      nextEat: String(res.nextEat || (localAnalysis ? localAnalysis.nextEat : '')),
+      caution: String(res.caution || ''),
+      advice: String(res.advice || '今日の食事内容を分析してAIが次のおすすめを提案しました！'),
       items
     };
   }

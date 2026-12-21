@@ -10,6 +10,8 @@
     inputTab: 'photo',
     exSubTab: 'preset',
     recFilter: 'すべて',
+    recMode: 'single',
+    recLunchRatio: 0.45,
     brandFilter: 'すべて',
     onlineResults: [],
     pendingBarcode: null,
@@ -177,7 +179,7 @@
     renderDashboard(summary);
     renderTimeline(meals);
     renderExerciseTimeline(exercises);
-    renderRecommendations(summary, meals);
+    renderRecommendations(summary, meals, exercises);
     renderWeeklyChart(profile.targets.kcal);
     renderFavorites();
     renderExerciseQuickList($('exerciseSearchInput') ? $('exerciseSearchInput').value : '');
@@ -545,7 +547,210 @@
     if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
-  function renderRecommendations(summary, meals) {
+  function buildRecCardHtml(item, idx, slotOverride) {
+    const slotLabel = slotOverride ? NS.Nutrition.MEAL_TYPE_LABELS[slotOverride] : '';
+    const btnLabel = slotLabel ? `＋ ${slotLabel}に記録` : '＋ これを記録';
+    const slotAttr = slotOverride ? ` data-rec-slot="${slotOverride}"` : '';
+    return `
+      <div class="rec-item">
+        <div class="rec-top">
+          <div class="rec-icon">${item.icon || '🍽️'}</div>
+          <div class="rec-info">
+            <div class="rec-title-row">
+              <span class="rec-tag">${escapeHtml(item.tag)}</span>
+              ${item.fitsBudget ? '<span class="rec-fit-tag">目安枠にぴったり</span>' : ''}
+            </div>
+            <h3 class="rec-name">${escapeHtml(item.name)}</h3>
+            <p class="rec-reason">💡 ${escapeHtml(item.matchReason)}</p>
+            ${item.tip ? `<p class="rec-tip">${escapeHtml(item.tip)}</p>` : ''}
+          </div>
+        </div>
+        <div class="rec-footer">
+          <div class="rec-nutrients">
+            <strong>${item.kcal} kcal</strong>
+            <span>P:${item.p}g</span>
+            <span>F:${item.f}g</span>
+            <span>C:${item.c}g</span>
+          </div>
+          <button type="button" class="btn btn-ghost btn-sm" data-rec-idx="${idx}"${slotAttr}>${btnLabel}</button>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderRecommendations(summary, meals, exercises) {
+    const isSplitMode = state.recMode === 'split';
+
+    // モード切替UI・配分バーの表示同期
+    document.querySelectorAll('.rec-mode-btn').forEach((btn) => {
+      const active = btn.dataset.recMode === state.recMode;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+    const splitBarEl = $('recSplitBar');
+    if (splitBarEl) {
+      splitBarEl.classList.toggle('hidden', !isSplitMode);
+    }
+    document.querySelectorAll('.split-ratio-pill').forEach((btn) => {
+      btn.classList.toggle('active', Math.abs(Number(btn.dataset.lunchRatio) - state.recLunchRatio) < 0.01);
+    });
+
+    // 今日の食事分析＆アドバイスを描画
+    const exList = exercises || NS.Storage.getExercisesByDate(state.selectedDate);
+    const localAnalysis = NS.Nutrition.analyzeDayAndAdvise(summary, meals, exList);
+    const analysisBox = $('dailyAnalysisBox');
+    if (analysisBox && localAnalysis) {
+      const isAi = Boolean(state.customAiRec && state.customAiRec.mode === 'gemini' && state.customAiRec.analysis);
+      analysisBox.classList.toggle('ai-mode', isAi);
+      $('analysisBoxTitle').textContent = isAi
+        ? '✨ Gemini AI 食事分析＆アドバイス'
+        : '🩺 今日の食事分析＆アドバイス';
+
+      $('analysisTags').innerHTML = (localAnalysis.tags || [])
+        .map((t) => `<span class="analysis-tag ${escapeHtml(t.tone || 'neutral')}">${escapeHtml(t.text)}</span>`)
+        .join('');
+
+      const diagText = isAi ? state.customAiRec.analysis : localAnalysis.diagnosis;
+      const nextText = isAi && state.customAiRec.nextEat ? state.customAiRec.nextEat : localAnalysis.nextEat;
+      const cautionText = isAi ? (state.customAiRec.caution || '') : localAnalysis.caution;
+
+      $('analysisBody').innerHTML = `
+        <div class="analysis-row">
+          <strong>📊 今日の傾向</strong>
+          <span>${escapeHtml(diagText)}</span>
+        </div>
+        <div class="analysis-row next-eat">
+          <strong>🍽 ${isSplitMode ? '昼食・夕食のおすすめ方針' : `次の${escapeHtml(localAnalysis.nextSlotLabel)}のおすすめ方針`}</strong>
+          <span>${escapeHtml(nextText)}</span>
+        </div>
+        ${
+          cautionText
+            ? `<div class="analysis-row caution">
+                <strong>💡 控えめ・食べ方のコツ</strong>
+                <span>${escapeHtml(cautionText)}</span>
+              </div>`
+            : ''
+        }
+      `;
+    }
+
+    const bannerEl = $('aiRecBanner');
+    const listEl = $('recommendList');
+
+    // === モードA: 昼食＋夕食に分割提案 ===
+    if (isSplitMode) {
+      const splitResult =
+        state.customAiRec && state.customAiRec.split
+          ? state.customAiRec
+          : NS.Nutrition.getSplitMealRecommendations(summary, {
+              tag: state.recFilter,
+              mealsToday: meals,
+              lunchRatio: state.recLunchRatio,
+              limitPerSlot: 2
+            });
+
+      const lunchPct = Math.round((splitResult.lunchRatio || state.recLunchRatio) * 100);
+      const dinnerPct = 100 - lunchPct;
+      $('nextSlotBadge').textContent = '昼・夕 分割提案';
+      $('recommendSubtitle').textContent =
+        summary.remaining.kcal > 0
+          ? `残り ${summary.remaining.kcal.toLocaleString()} kcal を昼 ${lunchPct}%・夕 ${dinnerPct}% に配分`
+          : '目標オーバー中のため、昼・夕とも軽め調整メニューを提案';
+
+      const budgetEl = $('recSplitBudget');
+      if (budgetEl) {
+        if (summary.remaining.kcal > 0) {
+          const loggedNote = splitResult.hasLunchLogged
+            ? '<span class="split-logged-note">※昼食は記録済みですが、比較用として表示しています</span>'
+            : '';
+          budgetEl.innerHTML = `
+            <div class="split-budget-chips">
+              <span class="split-chip lunch">🌞 昼の目安 <strong>約 ${splitResult.lunchBudgetKcal.toLocaleString()} kcal</strong></span>
+              <span class="split-plus">＋</span>
+              <span class="split-chip dinner">🌙 夕の目安 <strong>約 ${splitResult.dinnerBudgetKcal.toLocaleString()} kcal</strong></span>
+            </div>
+            ${loggedNote}
+          `;
+        } else {
+          budgetEl.innerHTML = `<div class="split-budget-chips"><span class="split-chip warn">目標超過中：昼・夕とも低カロリーの調整メニューを厳選</span></div>`;
+        }
+      }
+
+      if (state.customAiRec && state.customAiRec.split && state.customAiRec.advice) {
+        bannerEl.textContent = (state.customAiRec.mode === 'gemini' ? '✨ Gemini AI 昼・夕プラン: ' : '💡 昼・夕分割提案: ') + state.customAiRec.advice;
+        bannerEl.classList.remove('hidden');
+      } else {
+        bannerEl.classList.add('hidden');
+      }
+
+      const lunchItems = splitResult.lunchItems || [];
+      const dinnerItems = splitResult.dinnerItems || [];
+      const flatDisplayed = [];
+
+      if (lunchItems.length === 0 && dinnerItems.length === 0) {
+        listEl.innerHTML = `<div class="empty-state"><p>該当するおすすめ候補がありません。別のカテゴリをお試しください。</p></div>`;
+        state.displayedRecs = [];
+        return;
+      }
+
+      let comboHtml = '';
+      if (splitResult.combo) {
+        const c = splitResult.combo;
+        const diffText =
+          c.remainingAfter >= 0
+            ? `（1日の残り枠あと ${c.remainingAfter.toLocaleString()} kcal）`
+            : `（残り枠より ${Math.abs(c.remainingAfter).toLocaleString()} kcal 超過）`;
+        comboHtml = `
+          <div class="rec-combo-summary">
+            <div class="rec-combo-title">✨ おすすめ組み合わせ例（昼1位＋夕1位）</div>
+            <div class="rec-combo-metrics">
+              <strong>合計 ${c.kcal.toLocaleString()} kcal</strong>
+              <span>P:${c.p}g / F:${c.f}g / C:${c.c}g</span>
+            </div>
+            <div class="rec-combo-sub">昼 ${c.lunchKcal} kcal ＋ 夕 ${c.dinnerKcal} kcal ${diffText}</div>
+          </div>
+        `;
+      }
+
+      const lunchCardsHtml = lunchItems
+        .map((item) => {
+          const idx = flatDisplayed.length;
+          flatDisplayed.push(item);
+          return buildRecCardHtml(item, idx, 'lunch');
+        })
+        .join('');
+
+      const dinnerCardsHtml = dinnerItems
+        .map((item) => {
+          const idx = flatDisplayed.length;
+          flatDisplayed.push(item);
+          return buildRecCardHtml(item, idx, 'dinner');
+        })
+        .join('');
+
+      listEl.innerHTML = `
+        ${comboHtml}
+        <div class="rec-slot-section">
+          <div class="rec-slot-heading lunch">
+            <span>🌞 昼食のおすすめ</span>
+            <span class="rec-slot-budget-tag">目安 約 ${splitResult.lunchBudgetKcal.toLocaleString()} kcal</span>
+          </div>
+          <div class="rec-slot-cards">${lunchCardsHtml}</div>
+        </div>
+        <div class="rec-slot-section">
+          <div class="rec-slot-heading dinner">
+            <span>🌙 夕食のおすすめ</span>
+            <span class="rec-slot-budget-tag">目安 約 ${splitResult.dinnerBudgetKcal.toLocaleString()} kcal</span>
+          </div>
+          <div class="rec-slot-cards">${dinnerCardsHtml}</div>
+        </div>
+      `;
+
+      state.displayedRecs = flatDisplayed;
+      return;
+    }
+
+    // === モードB: 次の1食おすすめ ===
     const recResult = NS.Nutrition.getNextMealRecommendations(summary, {
       tag: state.recFilter,
       mealsToday: meals,
@@ -555,54 +760,27 @@
     $('nextSlotBadge').textContent = `次：${recResult.nextSlotLabel}向け`;
     $('recommendSubtitle').textContent =
       summary.remaining.kcal > 0
-        ? `残り ${summary.remaining.kcal.toLocaleString()} kcal から厳選`
+        ? `残り ${summary.remaining.kcal.toLocaleString()} kcal（${recResult.nextSlotLabel}目安：約 ${recResult.idealKcal.toLocaleString()} kcal）`
         : 'カロリー調整向けのヘルシーメニューを厳選';
 
-    const bannerEl = $('aiRecBanner');
     let itemsToDisplay = recResult.items;
 
-    if (state.customAiRec && state.customAiRec.items && state.customAiRec.items.length > 0) {
-      bannerEl.textContent = (state.customAiRec.mode === 'gemini' ? '✨ Gemini AI提案: ' : '💡 条件マッチ提案: ') + state.customAiRec.advice;
+    if (state.customAiRec && !state.customAiRec.split && state.customAiRec.items && state.customAiRec.items.length > 0) {
+      bannerEl.textContent = (state.customAiRec.mode === 'gemini' ? '✨ Gemini AIまとめ: ' : '💡 条件マッチ提案: ') + state.customAiRec.advice;
       bannerEl.classList.remove('hidden');
       itemsToDisplay = state.customAiRec.items;
     } else {
       bannerEl.classList.add('hidden');
     }
 
-    const listEl = $('recommendList');
     if (itemsToDisplay.length === 0) {
       listEl.innerHTML = `<div class="empty-state"><p>該当するおすすめ候補がありません。別のカテゴリをお試しください。</p></div>`;
+      state.displayedRecs = [];
       return;
     }
 
     listEl.innerHTML = itemsToDisplay
-      .map((item, idx) => {
-        return `
-          <div class="rec-item">
-            <div class="rec-top">
-              <div class="rec-icon">${item.icon || '🍽️'}</div>
-              <div class="rec-info">
-                <div class="rec-title-row">
-                  <span class="rec-tag">${escapeHtml(item.tag)}</span>
-                  ${item.fitsBudget ? '<span class="rec-fit-tag">残り枠にぴったり</span>' : ''}
-                </div>
-                <h3 class="rec-name">${escapeHtml(item.name)}</h3>
-                <p class="rec-reason">💡 ${escapeHtml(item.matchReason)}</p>
-                ${item.tip ? `<p class="rec-tip">${escapeHtml(item.tip)}</p>` : ''}
-              </div>
-            </div>
-            <div class="rec-footer">
-              <div class="rec-nutrients">
-                <strong>${item.kcal} kcal</strong>
-                <span>P:${item.p}g</span>
-                <span>F:${item.f}g</span>
-                <span>C:${item.c}g</span>
-              </div>
-              <button type="button" class="btn btn-ghost btn-sm" data-rec-idx="${idx}">＋ これを記録</button>
-            </div>
-          </div>
-        `;
-      })
+      .map((item, idx) => buildRecCardHtml(item, idx, recResult.nextSlot))
       .join('');
 
     // 記録ボタンの参照用に現在表示中のリストを保持
@@ -2582,6 +2760,30 @@
       showToast('今日のサンプル食事データと過去履歴を読み込みました！', 'success');
     });
 
+    // おすすめ提案モード切替（次の1食 / 昼食＋夕食分割）
+    if ($('recModeSwitch')) {
+      $('recModeSwitch').addEventListener('click', (e) => {
+        const btn = e.target.closest('.rec-mode-btn');
+        if (!btn) return;
+        state.recMode = btn.dataset.recMode === 'split' ? 'split' : 'single';
+        state.customAiRec = null;
+        renderAll();
+      });
+    }
+
+    // 昼・夕配分比率の切替
+    if ($('splitRatioPills')) {
+      $('splitRatioPills').addEventListener('click', (e) => {
+        const btn = e.target.closest('.split-ratio-pill');
+        if (!btn) return;
+        const ratio = Number(btn.dataset.lunchRatio);
+        if (!ratio) return;
+        state.recLunchRatio = ratio;
+        state.customAiRec = null;
+        renderAll();
+      });
+    }
+
     // おすすめフィルタ切替
     $('recFilterPills').addEventListener('click', (e) => {
       const pill = e.target.closest('.filter-pill');
@@ -2593,31 +2795,48 @@
       renderAll();
     });
 
-    // AIカスタムおすすめ提案
+    // AIカスタムおすすめ提案 & 今日の詳細分析
     async function triggerCustomRec() {
       const pref = $('recPreferenceInput').value.trim();
       const btn = $('btnAskAiRec');
+      const deepBtn = $('btnAiDeepAnalysis');
       const profile = NS.Storage.getProfile();
       const settings = NS.Storage.getSettings();
       const meals = NS.Storage.getMealsByDate(state.selectedDate);
-      const summary = NS.Nutrition.summarizeDay(meals, profile.targets);
+      const exercises = NS.Storage.getExercisesByDate(state.selectedDate);
+      const summary = NS.Nutrition.summarizeDay(meals, profile.targets, exercises);
 
       btn.disabled = true;
-      btn.textContent = '提案中...';
+      btn.textContent = '分析中...';
+      if (deepBtn) {
+        deepBtn.disabled = true;
+        deepBtn.textContent = '分析中...';
+      }
       try {
-        const result = await NS.AIService.generateAiRecommendations(summary, meals, pref, settings);
+        const result = await NS.AIService.generateAiRecommendations(summary, meals, pref, settings, exercises, {
+          recMode: state.recMode,
+          lunchRatio: state.recLunchRatio,
+          tag: state.recFilter
+        });
         state.customAiRec = result;
-        renderRecommendations(summary, meals);
-        showToast(result.mode === 'gemini' ? 'Gemini AIがおすすめを更新しました！' : '条件に合うおすすめを更新しました！', 'success');
+        renderRecommendations(summary, meals, exercises);
+        showToast(result.mode === 'gemini' ? 'Gemini AIが今日の食事を分析してアドバイスを更新しました！' : '今日の食事分析とおすすめを更新しました！', 'success');
       } catch (err) {
-        showToast(err.message || 'おすすめ生成に失敗しました', 'error');
+        showToast(err.message || '分析・おすすめ生成に失敗しました', 'error');
       } finally {
         btn.disabled = false;
         btn.innerHTML = '<span>✨ 提案</span>';
+        if (deepBtn) {
+          deepBtn.disabled = false;
+          deepBtn.textContent = '✨ AI詳細分析';
+        }
       }
     }
 
     $('btnAskAiRec').addEventListener('click', triggerCustomRec);
+    if ($('btnAiDeepAnalysis')) {
+      $('btnAiDeepAnalysis').addEventListener('click', triggerCustomRec);
+    }
     $('recPreferenceInput').addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
         e.preventDefault();
@@ -2633,10 +2852,11 @@
       if (!item) return;
 
       const meals = NS.Storage.getMealsByDate(state.selectedDate);
-      const nextSlot = NS.Nutrition.getNextMealSlot(meals);
+      const targetSlot = btn.dataset.recSlot || item.mealSlot || NS.Nutrition.getNextMealSlot(meals);
+      const slotLabel = NS.Nutrition.MEAL_TYPE_LABELS[targetSlot] || '食事';
       NS.Storage.addMeal({
         date: state.selectedDate,
-        mealType: nextSlot,
+        mealType: targetSlot,
         name: item.name,
         kcal: item.kcal,
         p: item.p,
@@ -2648,7 +2868,7 @@
       });
       state.customAiRec = null;
       renderAll();
-      showToast(`「${item.name}」を記録しました！`, 'success');
+      showToast(`「${item.name}」を${slotLabel}に記録しました！`, 'success');
     });
 
     // 週間グラフの日付クリック

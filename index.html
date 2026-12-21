@@ -789,6 +789,39 @@
               <span class="next-slot-badge" id="nextSlotBadge">次の食事</span>
             </div>
 
+            <!-- 今日の食事分析＆次の一手アドバイス（食事を記録するたびに自動更新） -->
+            <div class="daily-analysis-box" id="dailyAnalysisBox">
+              <div class="analysis-header">
+                <span class="analysis-title" id="analysisBoxTitle">🩺 今日の食事分析＆アドバイス</span>
+                <button type="button" class="analysis-ai-btn" id="btnAiDeepAnalysis" title="今日食べたメニューをAIで詳しく分析">✨ AI詳細分析</button>
+              </div>
+              <div class="analysis-tags" id="analysisTags"></div>
+              <div class="analysis-body" id="analysisBody"></div>
+            </div>
+
+            <!-- 提案モード切替（次の1食 / 昼食＋夕食に分割） -->
+            <div class="rec-mode-switch" id="recModeSwitch" role="tablist" aria-label="おすすめ提案モード">
+              <button type="button" class="rec-mode-btn active" data-rec-mode="single" role="tab" aria-selected="true">
+                🍽 次の1食
+              </button>
+              <button type="button" class="rec-mode-btn" data-rec-mode="split" role="tab" aria-selected="false">
+                🌞 昼＋🌙 夕に分割
+              </button>
+            </div>
+
+            <!-- 昼・夕のカロリー配分コントロール（分割モード時のみ表示） -->
+            <div class="rec-split-bar hidden" id="recSplitBar">
+              <div class="split-ratio-header">
+                <span class="split-ratio-label">配分バランス</span>
+                <div class="split-ratio-pills" id="splitRatioPills">
+                  <button type="button" class="split-ratio-pill active" data-lunch-ratio="0.45">昼45 : 夕55</button>
+                  <button type="button" class="split-ratio-pill" data-lunch-ratio="0.5">昼50 : 夕50</button>
+                  <button type="button" class="split-ratio-pill" data-lunch-ratio="0.6">昼60 : 夕40</button>
+                </div>
+              </div>
+              <div class="rec-split-budget" id="recSplitBudget"></div>
+            </div>
+
             <!-- カテゴリフィルタ -->
             <div class="filter-pills" id="recFilterPills">
               <button type="button" class="filter-pill active" data-tag="すべて">すべて</button>
