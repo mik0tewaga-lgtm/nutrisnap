@@ -947,7 +947,7 @@
       <div class="quick-food-row ${inQty > 0 ? 'in-tray' : ''}">
         <button type="button" class="quick-food-item" data-food-id="${f.id}">
           <span class="qf-name">${escapeHtml(f.name)}</span>
-          <span class="qf-meta">${f.kcal} kcal ・ P:${f.p} F:${f.f} C:${f.c} (${escapeHtml(f.unit)})</span>
+          <span class="qf-meta">${f.kcal} kcal ・ P:${f.p}g F:${f.f}g C:${f.c}g (${escapeHtml(f.unit)})</span>
         </button>
         <button type="button" class="qf-add-btn ${inQty > 0 ? 'added' : ''}" data-tray-add-id="${f.id}" title="まとめてトレイに追加">${inQty > 0 ? `✓${inQty}` : '＋'}</button>
       </div>
@@ -1035,7 +1035,7 @@
       <div class="batch-tray-item">
         <div class="tray-item-info">
           <span class="tray-item-name">${escapeHtml(it.name)}</span>
-          <span class="tray-item-kcal">${Math.round(it.kcal * it.qty)} kcal (P:${r1(it.p * it.qty)} F:${r1(it.f * it.qty)} C:${r1(it.c * it.qty)})</span>
+          <span class="tray-item-kcal">${Math.round(it.kcal * it.qty)} kcal (P:${r1(it.p * it.qty)}g F:${r1(it.f * it.qty)}g C:${r1(it.c * it.qty)}g)</span>
         </div>
         <div class="tray-qty-ctrl">
           <button type="button" class="tray-qty-btn" data-tray-dec="${idx}" title="1つ減らす">－</button>
@@ -1336,7 +1336,7 @@
   });
 
   function isOdenCustomMealName(name) {
-    return /^おでん（具材を自由に選ぶ/.test(name || '') || (name || '').trim() === 'おでん';
+    return /^おでん（定番5品盛り）|^おでん盛り合わせ/.test(name || '') || (name || '').trim() === 'おでん';
   }
 
   function setOdenPreset(type) {
@@ -1499,7 +1499,7 @@
               (it) => `
               <li>
                 <span>${escapeHtml(it.name)}</span>
-                <span><strong>${it.kcal} kcal</strong> (P:${it.p} F:${it.f} C:${it.c})</span>
+                <span><strong>${it.kcal} kcal</strong> (P:${it.p}g F:${it.f}g C:${it.c}g)</span>
               </li>`
             )
             .join('');
@@ -1612,7 +1612,7 @@
     if (state.draftBaseName) {
       if (tags.length > 0) {
         const cleanBase = state.draftBaseName
-          .replace(/（[^）]*基準[^）]*）/g, '')
+          .replace(/（[^）]*(?:基準|麺300g・豚2枚)[^）]*）/g, '')
           .trim();
         $('draftName').value = `${cleanBase} [${tags.join('・')}]`;
       } else {
@@ -1733,7 +1733,7 @@
           (it) => `
         <li>
           <span>${escapeHtml(it.name)}</span>
-          <strong>${Number(it.kcal) || 0} kcal (P:${Number(it.p) || 0} / F:${Number(it.f) || 0} / C:${Number(it.c) || 0})</strong>
+          <strong>${Number(it.kcal) || 0} kcal (P:${Number(it.p) || 0}g / F:${Number(it.f) || 0}g / C:${Number(it.c) || 0}g)</strong>
         </li>
       `
         )
