@@ -3023,9 +3023,56 @@
   let deferredInstallPrompt = null;
 
   function setupPwa() {
-    // Service Worker 登録（HTTP/HTTPS 環境のみ）
+    // フッターに現在の収録食品数を表示（最新版反映の確認用）
+    const countEl = $('appFoodCountInfo');
+    if (countEl && NS.FOOD_DB) {
+      countEl.textContent = `（収録食品: ${NS.FOOD_DB.length}品）`;
+    }
+
+    // Service Worker 登録（HTTP/HTTPS 環境のみ・更新チェック強化）
     if ('serviceWorker' in navigator && /^https?:$/.test(window.location.protocol)) {
-      navigator.serviceWorker.register('./sw.js').catch(() => {});
+      const hadController = Boolean(navigator.serviceWorker.controller);
+      let reloadedForUpdate = false;
+
+      navigator.serviceWorker
+        .register('./sw.js', { updateViaCache: 'none' })
+        .then((reg) => {
+          reg.update().catch(() => {});
+          document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible') {
+              reg.update().catch(() => {});
+            }
+          });
+        })
+        .catch(() => {});
+
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (!hadController || reloadedForUpdate) return;
+        reloadedForUpdate = true;
+        window.location.reload();
+      });
+    }
+
+    // 「アプリを最新に更新」ボタン（食事記録・APIキーは保持したままキャッシュのみクリアして再読込）
+    const forceUpdateBtn = $('btnForceUpdateApp');
+    if (forceUpdateBtn) {
+      forceUpdateBtn.addEventListener('click', async () => {
+        forceUpdateBtn.disabled = true;
+        forceUpdateBtn.textContent = '更新中...';
+        try {
+          if ('caches' in window) {
+            const keys = await caches.keys();
+            await Promise.all(keys.map((k) => caches.delete(k)));
+          }
+          if ('serviceWorker' in navigator) {
+            const regs = await navigator.serviceWorker.getRegistrations();
+            await Promise.all(regs.map((r) => r.unregister()));
+          }
+        } catch (_err) {
+          // ignore
+        }
+        window.location.reload();
+      });
     }
 
     // Android Chrome 等のインストールバナー捕捉

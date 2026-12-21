@@ -863,7 +863,7 @@
       </div>
 
       <footer class="app-footer">
-        <span>NutriSnap — カロリー・栄養成分は目安値です。</span>
+        <span>NutriSnap — カロリー・栄養成分は目安値です。<span id="appFoodCountInfo"></span></span>
         <span>市販品オンライン検索・バーコードデータ提供: <a href="https://jp.openfoodfacts.org/" target="_blank" rel="noopener noreferrer">Open Food Facts</a> (<a href="https://opendatacommons.org/licenses/odbl/" target="_blank" rel="noopener noreferrer">ODbL</a>)</span>
       </footer>
     </main>
@@ -998,6 +998,7 @@
             <span>データ管理</span>
           </div>
           <div class="data-action-row">
+            <button type="button" class="btn btn-secondary btn-sm" id="btnForceUpdateApp" title="記録やAPIキーは残したまま、アプリと食品データだけ最新版へ強制更新します">🔄 アプリを最新に更新</button>
             <button type="button" class="btn btn-secondary btn-sm" id="btnExportData">JSONバックアップ保存</button>
             <label class="btn btn-secondary btn-sm file-btn-label">
               バックアップ復元

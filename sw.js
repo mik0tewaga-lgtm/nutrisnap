@@ -1,7 +1,7 @@
 /**
  * NutriSnap Service Worker — オフライン対応 & 高速起動キャッシュ
  */
-const CACHE_NAME = 'nutrisnap-cache-v44';
+const CACHE_NAME = 'nutrisnap-cache-v45';
 const APP_SHELL = [
   './',
   './index.html',
@@ -22,7 +22,19 @@ const APP_SHELL = [
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL))
+    caches.open(CACHE_NAME).then((cache) =>
+      Promise.all(
+        APP_SHELL.map((url) =>
+          fetch(new Request(url, { cache: 'no-cache' }))
+            .then((res) => {
+              if (res && res.status === 200) {
+                return cache.put(url, res);
+              }
+            })
+            .catch(() => {})
+        )
+      )
+    )
   );
   self.skipWaiting();
 });
@@ -73,10 +85,10 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 同一オリジンのアプリ本体: ネットワーク優先（オンラインなら最新取得）、オフライン時はキャッシュにフォールバック
+  // 同一オリジンのアプリ本体: ネットワーク優先（HTTPキャッシュを無視して最新取得）、オフライン時はキャッシュにフォールバック
   if (url.origin === self.location.origin) {
     event.respondWith(
-      fetch(req)
+      fetch(req, { cache: 'no-cache' })
         .then((res) => {
           if (res && res.status === 200) {
             const copy = res.clone();
