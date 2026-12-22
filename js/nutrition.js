@@ -779,6 +779,218 @@ window.NutriSnap = window.NutriSnap || {};
     };
   }
 
+  /**
+   * 3食記録した日の「本日の食事評価（100点スコア・S〜Dランク・総評）」を算出
+   * 解放条件: 朝・昼・夕の3食が揃ったとき、または夕食を含む3件以上の食事を記録したとき
+   */
+  function evaluateDailyMeals(summary, mealsToday, exercisesToday) {
+    const meals = Array.isArray(mealsToday) ? mealsToday : [];
+    const mealCount = meals.length;
+    const slotSet = new Set(meals.map((m) => m.mealType));
+    const mainSlots = ['breakfast', 'lunch', 'dinner'].filter((s) => slotSet.has(s)).length;
+    const hasThreeMainSlots = mainSlots === 3;
+    const hasDinner = slotSet.has('dinner');
+    const unlocked = hasThreeMainSlots || (mealCount >= 3 && hasDinner);
+
+    if (!unlocked) {
+      return {
+        unlocked: false,
+        mealCount,
+        hasThreeMainSlots,
+        remainingMealsToUnlock: Math.max(1, 3 - mainSlots)
+      };
+    }
+
+    const targets = summary.targets || { kcal: 1850, p: 95, f: 55, c: 240, fiber: 18 };
+    const consumed = summary.consumed || { kcal: 0, p: 0, f: 0, c: 0, fiber: 0 };
+    const burnedKcal = summary.burned ? summary.burned.kcal : 0;
+    const netKcal = summary.netKcal !== undefined ? summary.netKcal : consumed.kcal - burnedKcal;
+
+    // 1. カロリー適正度 (20点)
+    const kcalRatio = netKcal / Math.max(1, targets.kcal);
+    let kcalScore = 2;
+    let kcalStatus = 'warn';
+    if (kcalRatio >= 0.9 && kcalRatio <= 1.08) {
+      kcalScore = 20;
+      kcalStatus = 'great';
+    } else if ((kcalRatio >= 0.82 && kcalRatio < 0.9) || (kcalRatio > 1.08 && kcalRatio <= 1.15)) {
+      kcalScore = 16;
+      kcalStatus = 'good';
+    } else if ((kcalRatio >= 0.72 && kcalRatio < 0.82) || (kcalRatio > 1.15 && kcalRatio <= 1.25)) {
+      kcalScore = 11;
+      kcalStatus = 'fair';
+    } else if ((kcalRatio >= 0.6 && kcalRatio < 0.72) || (kcalRatio > 1.25 && kcalRatio <= 1.4)) {
+      kcalScore = 6;
+      kcalStatus = 'warn';
+    }
+
+    // 2. たんぱく質達成度 (20点)
+    const pRatio = consumed.p / Math.max(1, targets.p);
+    let pScore = 4;
+    let pStatus = 'warn';
+    if (pRatio >= 0.85 && pRatio <= 1.35) {
+      pScore = 20;
+      pStatus = 'great';
+    } else if ((pRatio >= 0.72 && pRatio < 0.85) || (pRatio > 1.35 && pRatio <= 1.6)) {
+      pScore = 15;
+      pStatus = 'good';
+    } else if ((pRatio >= 0.55 && pRatio < 0.72) || pRatio > 1.6) {
+      pScore = 10;
+      pStatus = 'fair';
+    }
+
+    // 3. 脂質コントロール (20点)
+    const fRatio = consumed.f / Math.max(1, targets.f);
+    let fScore = 3;
+    let fStatus = 'warn';
+    if (fRatio >= 0.6 && fRatio <= 1.1) {
+      fScore = 20;
+      fStatus = 'great';
+    } else if ((fRatio >= 0.45 && fRatio < 0.6) || (fRatio > 1.1 && fRatio <= 1.25)) {
+      fScore = 15;
+      fStatus = 'good';
+    } else if (fRatio < 0.45 || (fRatio > 1.25 && fRatio <= 1.45)) {
+      fScore = 9;
+      fStatus = 'fair';
+    }
+
+    // 4. 炭水化物＆食物繊維 (20点 = C10点 + 繊維10点)
+    const cRatio = consumed.c / Math.max(1, targets.c);
+    let cPart = 2;
+    if (cRatio >= 0.75 && cRatio <= 1.15) cPart = 10;
+    else if ((cRatio >= 0.6 && cRatio < 0.75) || (cRatio > 1.15 && cRatio <= 1.3)) cPart = 7;
+    else if ((cRatio >= 0.45 && cRatio < 0.6) || (cRatio > 1.3 && cRatio <= 1.45)) cPart = 4;
+
+    const fiberRatio = consumed.fiber / Math.max(1, targets.fiber);
+    let fiberPart = 2;
+    if (fiberRatio >= 0.85) fiberPart = 10;
+    else if (fiberRatio >= 0.65) fiberPart = 7;
+    else if (fiberRatio >= 0.45) fiberPart = 4;
+
+    const cfScore = cPart + fiberPart;
+    const cfStatus = cfScore >= 17 ? 'great' : cfScore >= 13 ? 'good' : cfScore >= 9 ? 'fair' : 'warn';
+
+    // 5. 食事リズム＆バランス (20点)
+    const rhythmPart = mainSlots === 3 ? 12 : mainSlots === 2 ? 8 : 4;
+
+    const joinedNames = meals.map((m) => m.name || '').join(' ');
+    const hasHealthyFood = /サラダ|野菜|ブロッコリー|ほうれん草|小松菜|トマト|キャベツ|味噌汁|豚汁|スープ|鍋|おでん|焼き魚|鮭|サバ|刺身|寿司|豆腐|納豆|枝豆|ひじき|オートミール|玄米|ヨーグルト|果物/.test(joinedNames);
+    const hasHeavyFood = /ラーメン|二郎|家系|唐揚げ|ファミチキ|とんかつ|カツ|天ぷら|ハンバーガー|ピザ|カルビ|ポテチ|ケーキ/.test(joinedNames);
+
+    let qualityPart = 0;
+    if (hasHealthyFood) qualityPart += 5;
+    if (burnedKcal >= 50) qualityPart += 3;
+    else if (!hasHeavyFood) qualityPart += 3;
+    const rhythmScore = Math.min(20, rhythmPart + qualityPart);
+    const rhythmStatus = rhythmScore >= 17 ? 'great' : rhythmScore >= 13 ? 'good' : rhythmScore >= 9 ? 'fair' : 'warn';
+
+    const score = Math.min(100, Math.max(0, Math.round(kcalScore + pScore + fScore + cfScore + rhythmScore)));
+
+    let rank = 'D';
+    let rankLabel = '美味しく楽しんだ1日！明日からゆるくリセット';
+    if (score >= 90) {
+      rank = 'S';
+      rankLabel = '理想のパーフェクトバランス！';
+    } else if (score >= 78) {
+      rank = 'A';
+      rankLabel = 'とても優秀な栄養バランス！';
+    } else if (score >= 62) {
+      rank = 'B';
+      rankLabel = 'まずまず良好！あと一歩で完璧';
+    } else if (score >= 45) {
+      rank = 'C';
+      rankLabel = '惜しいバランス・明日で整えよう';
+    }
+
+    // 良かった点（最大3件）
+    const goodPoints = [];
+    if (kcalScore >= 16) {
+      const pctKcal = Math.round(kcalRatio * 100);
+      goodPoints.push(`実質カロリーが目標の ${pctKcal}%（${netKcal.toLocaleString()} kcal）と適正範囲に収まりました。`);
+    }
+    if (pScore >= 15) {
+      goodPoints.push(`たんぱく質を ${consumed.p}g（目標の${summary.pct.p}%）しっかり補給できています。`);
+    }
+    if (fScore >= 15) {
+      goodPoints.push(`脂質が ${consumed.f}g（目標${targets.f}g）と上手にコントロールできています。`);
+    }
+    if (fiberPart >= 7) {
+      goodPoints.push(`食物繊維を ${consumed.fiber}g 摂れており、腸内環境や満足感も◎です。`);
+    }
+    if (hasThreeMainSlots) {
+      goodPoints.push('朝・昼・夕の3食リズムが揃っており、血糖値や代謝の面でも理想的です。');
+    }
+    if (burnedKcal >= 50) {
+      goodPoints.push(`運動で ${burnedKcal.toLocaleString()} kcal 消費し、活動量もプラスできています！`);
+    }
+    if (goodPoints.length === 0) {
+      goodPoints.push(`今日しっかり ${mealCount}食 記録を続けられたことが一番の成果です！`);
+    }
+
+    // 改善・明日へのヒント（最大2件）
+    const improvePoints = [];
+    if (summary.remaining.kcal < -150) {
+      improvePoints.push(
+        `実質カロリーが目標より ${Math.abs(summary.remaining.kcal).toLocaleString()} kcal 多めです。明日は汁物・野菜多めで ${Math.min(250, Math.round(Math.abs(summary.remaining.kcal) / 2))} kcal ほど軽めにすると平均が綺麗に整います。`
+      );
+    } else if (kcalRatio < 0.78) {
+      improvePoints.push(
+        `摂取カロリーが目標の ${Math.round(kcalRatio * 100)}% とやや控えめでした。エネルギー不足を防ぐため主食や良質なたんぱく質も適度に摂りましょう。`
+      );
+    }
+    if (fRatio > 1.15) {
+      improvePoints.push(
+        `脂質が目標より ${Math.max(1, Math.round(consumed.f - targets.f))}g 多めでした。明日は焼き魚・鶏むね・豆腐・和食中心にするとバランスが整います。`
+      );
+    }
+    if (pRatio < 0.8) {
+      improvePoints.push(
+        `たんぱく質があと ${Math.max(1, Math.round(targets.p - consumed.p))}g 不足気味です。卵・納豆・ヨーグルト・魚を1品足すだけでぐっと理想に近づきます。`
+      );
+    }
+    if (fiberRatio < 0.7) {
+      improvePoints.push(
+        `食物繊維が ${consumed.fiber}g / ${targets.fiber}g と少なめでした。海藻味噌汁・サラダ・きのこ・もち麦などを取り入れると◎です。`
+      );
+    }
+    if (!hasThreeMainSlots && improvePoints.length < 2) {
+      improvePoints.push('朝・昼・夕の3回に分けて食べると、1食あたりの負担が減って栄養バランスがさらに安定します。');
+    }
+
+    const summaryText =
+      score >= 85
+        ? `今日は ${mealCount}食 でカロリー・PFCともに非常に整った素晴らしい1日でした！このペースを無理なく続けていきましょう。`
+        : score >= 65
+        ? `今日は ${mealCount}食 を記録し、全体的に良いバランスでした。気になったポイントを明日1つだけ意識するとさらに完成度が上がります。`
+        : `今日は ${mealCount}食 をしっかり記録できました！栄養バランスは1日単位で完璧を目指さず、明日〜2日かけてゆるく平均を整えれば大丈夫です。`;
+
+    const tomorrowTip =
+      improvePoints.length > 0
+        ? improvePoints[0]
+        : 'この素晴らしい食事バランスを明日もマイペースにキープしましょう！';
+
+    return {
+      unlocked: true,
+      mode: 'local',
+      mealCount,
+      hasThreeMainSlots,
+      score,
+      rank,
+      rankLabel,
+      summaryText,
+      breakdown: [
+        { key: 'kcal', label: 'カロリー適正', score: kcalScore, max: 20, status: kcalStatus },
+        { key: 'p', label: 'たんぱく質', score: pScore, max: 20, status: pStatus },
+        { key: 'f', label: '脂質管理', score: fScore, max: 20, status: fStatus },
+        { key: 'cf', label: '炭水化物・繊維', score: cfScore, max: 20, status: cfStatus },
+        { key: 'rhythm', label: 'リズム・質', score: rhythmScore, max: 20, status: rhythmStatus }
+      ],
+      goodPoints: goodPoints.slice(0, 3),
+      improvePoints: improvePoints.slice(0, 2),
+      tomorrowTip
+    };
+  }
+
   NS.Nutrition = {
     MEAL_TYPE_LABELS,
     guessMealType,
@@ -788,6 +1000,7 @@ window.NutriSnap = window.NutriSnap || {};
     getRemainingAllowanceGuide,
     getNextMealRecommendations,
     getSplitMealRecommendations,
-    analyzeDayAndAdvise
+    analyzeDayAndAdvise,
+    evaluateDailyMeals
   };
 })(window.NutriSnap);

@@ -288,6 +288,49 @@ test('analyzeDayAndAdvise の状態判定（ラーメン塩分注意・記録待
   assert.ok(ramenAdvice.tags.some((t) => t.text.includes('塩分')));
 });
 
+test('evaluateDailyMeals: 2食以下は未解放、3食記録でスコア・ランク・総評が出ること', () => {
+  const targets = { kcal: 1900, p: 95, f: 55, c: 240, fiber: 18 };
+  const twoMeals = [
+    { mealType: 'breakfast', name: 'オートミール鮭茶漬け', kcal: 420, p: 28, f: 12, c: 50, fiber: 5 },
+    { mealType: 'lunch', name: '焼き魚定食', kcal: 620, p: 34, f: 18, c: 80, fiber: 6 }
+  ];
+  const sum2 = NS.Nutrition.summarizeDay(twoMeals, targets, []);
+  const eval2 = NS.Nutrition.evaluateDailyMeals(sum2, twoMeals, []);
+  assert.equal(eval2.unlocked, false);
+  assert.equal(eval2.remainingMealsToUnlock, 1);
+
+  const twoWithSnack = [
+    ...twoMeals,
+    { mealType: 'snack', name: 'プロテイン', kcal: 150, p: 20, f: 2, c: 12, fiber: 1 }
+  ];
+  const sumSnack = NS.Nutrition.summarizeDay(twoWithSnack, targets, []);
+  assert.equal(NS.Nutrition.evaluateDailyMeals(sumSnack, twoWithSnack, []).unlocked, false, '夕食前の間食ではまだ1日評価を出さない');
+
+  const balancedThree = [
+    ...twoMeals,
+    { mealType: 'dinner', name: '具だくさん野菜と鶏団子の和風鍋＋ごはん', kcal: 820, p: 36, f: 22, c: 105, fiber: 8 }
+  ];
+  const sum3 = NS.Nutrition.summarizeDay(balancedThree, targets, [{ kcal: 120, minutes: 20 }]);
+  const eval3 = NS.Nutrition.evaluateDailyMeals(sum3, balancedThree, [{ kcal: 120, minutes: 20 }]);
+  assert.equal(eval3.unlocked, true);
+  assert.equal(eval3.hasThreeMainSlots, true);
+  assert.ok(eval3.score >= 85 && eval3.score <= 100, `Expected high score, got ${eval3.score}`);
+  assert.ok(['S', 'A'].includes(eval3.rank), `Expected S or A rank, got ${eval3.rank}`);
+  assert.equal(eval3.breakdown.length, 5);
+  assert.ok(eval3.goodPoints.length > 0);
+
+  const heavyThree = [
+    { mealType: 'lunch', name: '二郎系ラーメン', kcal: 1350, p: 42, f: 68, c: 145, fiber: 3 },
+    { mealType: 'snack', name: 'ポテトチップス', kcal: 500, p: 4, f: 32, c: 50, fiber: 2 },
+    { mealType: 'dinner', name: 'カツカレー', kcal: 1100, p: 30, f: 45, c: 140, fiber: 3 }
+  ];
+  const sumHeavy = NS.Nutrition.summarizeDay(heavyThree, targets, []);
+  const evalHeavy = NS.Nutrition.evaluateDailyMeals(sumHeavy, heavyThree, []);
+  assert.equal(evalHeavy.unlocked, true);
+  assert.ok(evalHeavy.score < 65, `Expected lower score for heavy day, got ${evalHeavy.score}`);
+  assert.ok(evalHeavy.improvePoints.length > 0);
+});
+
 // =========================================================
 // 4. aiService.js 自然文パーサー & APIキー種別判別
 // =========================================================

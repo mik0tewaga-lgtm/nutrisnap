@@ -16,6 +16,7 @@
     onlineResults: [],
     pendingBarcode: null,
     customAiRec: null,
+    customAiEval: null,
     currentPhotoDataUrl: null,
     currentPhotoFileName: '',
     draftBase: null,
@@ -189,6 +190,7 @@
 
     renderHeader(settings);
     renderDashboard(summary);
+    renderDailyEvaluation(summary, meals, exercises, settings);
     renderTimeline(meals);
     renderExerciseTimeline(exercises);
     renderRecommendations(summary, meals, exercises);
@@ -336,6 +338,131 @@
           .join('')}
       </div>
     `;
+  }
+
+  function getDailyEvalKey(summary, meals) {
+    const ids = (meals || []).map((m) => m.id).join(',');
+    return `${state.selectedDate}|${(meals || []).length}|${summary.netKcal}|${summary.consumed.p}|${summary.consumed.f}|${summary.consumed.c}|${ids}`;
+  }
+
+  function renderDailyEvaluation(summary, meals, exercises, settings) {
+    const cardEl = $('dailyEvalCard');
+    if (!cardEl || !NS.Nutrition || !NS.Nutrition.evaluateDailyMeals) return;
+
+    const localEval = NS.Nutrition.evaluateDailyMeals(summary, meals, exercises);
+    if (!localEval || !localEval.unlocked) {
+      cardEl.classList.add('hidden');
+      cardEl.innerHTML = '';
+      return;
+    }
+
+    const evalKey = getDailyEvalKey(summary, meals);
+    const activeEval =
+      state.customAiEval && state.customAiEval.key === evalKey
+        ? state.customAiEval.result
+        : localEval;
+    const isAi = activeEval.mode === 'gemini';
+    const hasAiKey = Boolean(settings && settings.geminiApiKey && settings.geminiApiKey.trim());
+    const datePrefix =
+      state.selectedDate === NS.Storage.getTodayStr()
+        ? '本日'
+        : `${Number(state.selectedDate.slice(5, 7))}/${Number(state.selectedDate.slice(8, 10))}`;
+    const slotNote = activeEval.hasThreeMainSlots
+      ? `朝・昼・夕そろって ${activeEval.mealCount}食記録`
+      : `${activeEval.mealCount}食記録達成`;
+
+    cardEl.className = `daily-eval-card rank-${activeEval.rank.toLowerCase()}${isAi ? ' ai-mode' : ''}`;
+    cardEl.innerHTML = `
+      <div class="daily-eval-top">
+        <div class="daily-eval-score-group">
+          <div class="daily-eval-rank-badge rank-${activeEval.rank.toLowerCase()}" aria-label="評価ランク ${activeEval.rank}">
+            <span class="rank-letter">${escapeHtml(activeEval.rank)}</span>
+            <span class="rank-caption">RANK</span>
+          </div>
+          <div class="daily-eval-heading">
+            <div class="daily-eval-kicker-row">
+              <span class="daily-eval-kicker">${isAi ? '✨ Gemini AI 総評' : `🏆 ${datePrefix}の食事評価`}</span>
+              <span class="daily-eval-pill">${escapeHtml(slotNote)}</span>
+            </div>
+            <div class="daily-eval-title-row">
+              <strong class="daily-eval-score">${activeEval.score}<small>/100点</small></strong>
+              <span class="daily-eval-rank-label">${escapeHtml(activeEval.rankLabel)}</span>
+            </div>
+          </div>
+        </div>
+        <button type="button" class="daily-eval-ai-btn" id="btnAiDailyEval" title="${hasAiKey ? '今日食べたメニューをGemini AIで詳しく講評' : 'AI設定にGemini APIキーを入れるとメニュー別の詳細講評が使えます'}">
+          ${isAi ? '✨ AI再講評' : '✨ AIで詳しく講評'}
+        </button>
+      </div>
+
+      <p class="daily-eval-summary">${escapeHtml(activeEval.summaryText)}</p>
+
+      <div class="daily-eval-breakdown">
+        ${(activeEval.breakdown || [])
+          .map((b) => {
+            const pct = Math.min(100, Math.max(0, Math.round((b.score / Math.max(1, b.max)) * 100)));
+            return `
+              <div class="eval-metric">
+                <div class="eval-metric-top">
+                  <span>${escapeHtml(b.label)}</span>
+                  <strong>${b.score}/${b.max}</strong>
+                </div>
+                <div class="eval-metric-track">
+                  <div class="eval-metric-fill status-${b.status}" style="width:${pct}%"></div>
+                </div>
+              </div>
+            `;
+          })
+          .join('')}
+      </div>
+
+      <div class="daily-eval-points-grid">
+        <div class="eval-point-box good">
+          <span class="eval-point-title">👍 良かったポイント</span>
+          <ul>
+            ${(activeEval.goodPoints || []).map((pt) => `<li>${escapeHtml(pt)}</li>`).join('')}
+          </ul>
+        </div>
+        <div class="eval-point-box tip">
+          <span class="eval-point-title">💡 明日へのワンポイント</span>
+          <ul>
+            ${(activeEval.improvePoints && activeEval.improvePoints.length > 0
+              ? activeEval.improvePoints
+              : [activeEval.tomorrowTip]
+            )
+              .filter(Boolean)
+              .map((pt) => `<li>${escapeHtml(pt)}</li>`)
+              .join('')}
+          </ul>
+        </div>
+      </div>
+    `;
+  }
+
+  function isDailyEvalUnlockedForMeals(meals) {
+    const list = Array.isArray(meals) ? meals : [];
+    const slotSet = new Set(list.map((m) => m.mealType));
+    const hasThreeMainSlots = slotSet.has('breakfast') && slotSet.has('lunch') && slotSet.has('dinner');
+    return hasThreeMainSlots || (list.length >= 3 && slotSet.has('dinner'));
+  }
+
+  function maybeNotifyDailyEvalUnlocked(wasUnlockedBefore) {
+    if (wasUnlockedBefore) return;
+    const meals = NS.Storage.getMealsByDate(state.selectedDate);
+    if (!isDailyEvalUnlockedForMeals(meals)) return;
+    const profile = NS.Storage.getProfile();
+    const exercises = NS.Storage.getExercisesByDate(state.selectedDate);
+    const summary = NS.Nutrition.summarizeDay(meals, profile.targets, exercises);
+    const ev = NS.Nutrition.evaluateDailyMeals(summary, meals, exercises);
+    if (ev && ev.unlocked) {
+      showToast(`🏆 3食記録達成！本日の食事評価（${ev.rank}ランク・${ev.score}点）が出ました！`, 'success');
+      const cardEl = $('dailyEvalCard');
+      if (cardEl) {
+        cardEl.classList.add('eval-just-unlocked');
+        setTimeout(() => cardEl.classList.remove('eval-just-unlocked'), 1200);
+        cardEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+    }
   }
 
   function renderTimeline(meals) {
@@ -3576,6 +3703,8 @@
     // ドラフト保存（記録追加 or 編集更新）
     $('mealDraftForm').addEventListener('submit', (e) => {
       e.preventDefault();
+      const wasEvalUnlocked = isDailyEvalUnlockedForMeals(NS.Storage.getMealsByDate(state.selectedDate));
+      const isEditing = Boolean(state.editingMealId);
       const payload = {
         date: state.selectedDate,
         name: $('draftName').value.trim() || '食事',
@@ -3591,7 +3720,7 @@
         source: state.draftSource
       };
 
-      if (state.editingMealId) {
+      if (isEditing) {
         NS.Storage.updateMeal(state.editingMealId, payload);
         showToast('食事記録を更新しました', 'success');
       } else {
@@ -3615,6 +3744,7 @@
       closeDraft();
       renderAll();
       if (window.innerWidth <= 640) setMobileTab('home');
+      maybeNotifyDailyEvalUnlocked(wasEvalUnlocked);
     });
 
     // タイムラインのアクション（お気に入り・編集・削除）
@@ -4056,6 +4186,7 @@
       if (!item) return;
 
       const meals = NS.Storage.getMealsByDate(state.selectedDate);
+      const wasEvalUnlocked = isDailyEvalUnlockedForMeals(meals);
       const targetSlot = btn.dataset.recSlot || item.mealSlot || NS.Nutrition.getNextMealSlot(meals);
       const slotLabel = NS.Nutrition.MEAL_TYPE_LABELS[targetSlot] || '食事';
       NS.Storage.addMeal({
@@ -4073,7 +4204,44 @@
       state.customAiRec = null;
       renderAll();
       showToast(`「${item.name}」を${slotLabel}に記録しました！`, 'success');
+      if (!wasEvalUnlocked && window.innerWidth <= 640 && isDailyEvalUnlockedForMeals(NS.Storage.getMealsByDate(state.selectedDate))) {
+        setMobileTab('home');
+      }
+      maybeNotifyDailyEvalUnlocked(wasEvalUnlocked);
     });
+
+    // 本日の食事評価カード内の「AIで詳しく講評」ボタン
+    if ($('dailyEvalCard')) {
+      $('dailyEvalCard').addEventListener('click', async (e) => {
+        const aiBtn = e.target.closest('#btnAiDailyEval');
+        if (!aiBtn) return;
+        const settings = NS.Storage.getSettings();
+        const hasKey = Boolean(settings.geminiApiKey && settings.geminiApiKey.trim());
+        if (!hasKey) {
+          showToast('右上の「デモモード (AI設定)」にGemini APIキーを設定すると、食べたメニュー別のAI講評が使えます', '');
+          return;
+        }
+        const profile = NS.Storage.getProfile();
+        const meals = NS.Storage.getMealsByDate(state.selectedDate);
+        const exercises = NS.Storage.getExercisesByDate(state.selectedDate);
+        const summary = NS.Nutrition.summarizeDay(meals, profile.targets, exercises);
+        const localEval = NS.Nutrition.evaluateDailyMeals(summary, meals, exercises);
+        if (!localEval || !localEval.unlocked) return;
+
+        aiBtn.disabled = true;
+        aiBtn.textContent = '講評中...';
+        try {
+          const aiResult = await NS.AIService.generateDailyEvaluation(summary, meals, exercises, localEval, settings);
+          state.customAiEval = { key: getDailyEvalKey(summary, meals), result: aiResult };
+          renderDailyEvaluation(summary, meals, exercises, settings);
+          showToast('✨ Gemini AI が本日の食事を詳しく講評しました！', 'success');
+        } catch (err) {
+          showToast(err.message || 'AI講評の取得に失敗しました', 'error');
+          aiBtn.disabled = false;
+          aiBtn.textContent = '✨ AIで詳しく講評';
+        }
+      });
+    }
 
     // 週間グラフの日付クリック
     $('weeklyChart').addEventListener('click', (e) => {

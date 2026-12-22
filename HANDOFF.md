@@ -4,7 +4,7 @@
 プロジェクトパス: `C:\Users\mik0t\.gemini\antigravity\scratch\nutrisnap`  
 現在の公開URL（GitHub Pages）: `https://mik0tewaga-lgtm.github.io/nutrisnap/`  
 現在のリモートリポジトリ: `https://github.com/mik0tewaga-lgtm/nutrisnap.git`（ブランチ: `main`）  
-現在のキャッシュバージョン: `nutrisnap-cache-v48`（[sw.js](./sw.js)）
+現在のキャッシュバージョン: `nutrisnap-cache-v49`（[sw.js](./sw.js)）
 
 ---
 
@@ -25,7 +25,7 @@ nutrisnap/
 ├── index.html          # アプリ本体マークアップ（2カラムPC / 4タブスマホUI・各種モーダル）
 ├── styles.css          # 全スタイル（レスポンシブ 390px 対応、上部スティッキーモバイルナビ）
 ├── manifest.json       # PWA マニフェスト（スタンドアロン起動・アプリアイコン長押しショートカット）
-├── sw.js               # Service Worker（nutrisnap-cache-v48、HTTPキャッシュ無視のネットワーク優先＋オフラインフォールバック）
+├── sw.js               # Service Worker（nutrisnap-cache-v49、HTTPキャッシュ無視のネットワーク優先＋オフラインフォールバック）
 ├── start-server.ps1    # Windows ローカルプレビュー用 PowerShell HTTPサーバー（既定 http://localhost:8080/）
 ├── README.md           # 現行仕様・GitHub Pages公開・Geminiキー切替・テスト実行手順
 ├── HANDOFF.md          # 本ファイル（仕様・構成・未完了タスクまとめ）
@@ -111,13 +111,13 @@ nutrisnap/
 - `localStorage` キー:
   - `nutrisnap_meals_v1` / `nutrisnap_exercises_v1` / `nutrisnap_weights_v1` / `nutrisnap_profile_v1` / `nutrisnap_settings_v1` / `nutrisnap_favorites_v1` / `nutrisnap_barcodes_v1`
 - JSONバックアップ出力／復元対応（v3形式：食事・運動・体重・プロフィール・お気に入り。v1/v2バックアップとの後方互換あり）。
-- Service Worker (`nutrisnap-cache-v48`): `cache: 'no-cache'` による最新取得、`updateViaCache: 'none'`、`visibilitychange` での更新チェック、`controllerchange` での自動リロード、および設定モーダル内の **「🔄 アプリを最新に更新」** ボタンとフッターの収録食品数表示（`収録食品: 860品`）を搭載。
+- Service Worker (`nutrisnap-cache-v49`): `cache: 'no-cache'` による最新取得、`updateViaCache: 'none'`、`visibilitychange` での更新チェック、`controllerchange` での自動リロード、および設定モーダル内の **「🔄 アプリを最新に更新」** ボタンとフッターの収録食品数表示（`収録食品: 860品`）を搭載。
 
 ---
 
 ## 4. 開発・運用ルール（引き継ぎ時の注意点）
 
-1. **キャッシュバンプ必須**: フロントエンドファイル（HTML/CSS/JS）を変更したら、必ず [sw.js](./sw.js) の `CACHE_NAME`（現在 `nutrisnap-cache-v48`）をインクリメントすること。
+1. **キャッシュバンプ必須**: フロントエンドファイル（HTML/CSS/JS）を変更したら、必ず [sw.js](./sw.js) の `CACHE_NAME`（現在 `nutrisnap-cache-v49`）をインクリメントすること。
 2. **機密情報をコミットしない**: APIキー・個人記録をコードやリポジトリに含めないこと。
 3. **ブランド・表記ルール**:
    - `トップバリュ`（イオン）と `セブン / 7プレミアム` は厳密に分離する。

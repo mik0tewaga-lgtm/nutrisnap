@@ -802,6 +802,67 @@ ${exerciseSummary}
     };
   }
 
+  /**
+   * 3食以上記録した日の食事を Gemini AI で詳しく講評（未設定時はローカル評価を返却）
+   */
+  async function generateDailyEvaluation(summary, mealsToday, exercisesToday, localEval, settings) {
+    const apiKey = settings && settings.geminiApiKey && settings.geminiApiKey.trim();
+    if (!apiKey) {
+      return {
+        ...localEval,
+        mode: 'local'
+      };
+    }
+
+    const eatenLines = (mealsToday || [])
+      .map(
+        (m) =>
+          `・[${NS.Nutrition.MEAL_TYPE_LABELS[m.mealType] || '食事'} ${m.time || ''}] ${m.name} (${m.kcal}kcal / P:${m.p}g F:${m.f}g C:${m.c}g 繊維:${m.fiber || 0}g)`
+      )
+      .join('\n');
+
+    const exLines =
+      exercisesToday && exercisesToday.length > 0
+        ? exercisesToday.map((ex) => `・${ex.name} (${ex.minutes}分 / -${ex.kcal}kcal)`).join('\n')
+        : '運動記録なし';
+
+    const prompt = `あなたは親しみやすく前向きな日本の管理栄養士AIです。ユーザーが今日記録した食事と運動の全体を振り返り、1日の評価（総評）を返してください。
+
+【今日の記録】
+- 目標: ${summary.targets.kcal}kcal (P:${summary.targets.p}g / F:${summary.targets.f}g / C:${summary.targets.c}g / 繊維:${summary.targets.fiber}g)
+- 摂取計: ${summary.consumed.kcal}kcal (P:${summary.consumed.p}g / F:${summary.consumed.f}g / C:${summary.consumed.c}g / 繊維:${summary.consumed.fiber}g)
+- 運動消費計: ${summary.burned ? summary.burned.kcal : 0}kcal / 実質カロリー: ${summary.netKcal}kcal
+- 参考スコア: ${localEval.score}点（${localEval.rank}ランク）
+- 食べたメニュー:
+${eatenLines}
+- 運動:
+${exLines}
+
+以下のJSONスキーマのみを返してください（マークダウンや余計な説明不要）:
+{
+  "summaryText": "今日食べた具体的なメニュー名に触れながら、1日の全体を温かく振り返る総評（80〜120文字）",
+  "goodPoints": ["良かった点1（45文字以内）", "良かった点2（45文字以内）"],
+  "improvePoints": ["明日意識するとさらに良くなる点1（55文字以内）"],
+  "tomorrowTip": "明日の食事選びの具体的なワンポイントアドバイス（60文字以内）"
+}`;
+
+    const res = await callGemini(apiKey, settings.geminiModel, [{ text: prompt }]);
+    return {
+      ...localEval,
+      mode: 'gemini',
+      summaryText: String(res.summaryText || localEval.summaryText),
+      goodPoints:
+        Array.isArray(res.goodPoints) && res.goodPoints.length > 0
+          ? res.goodPoints.slice(0, 3).map((s) => String(s))
+          : localEval.goodPoints,
+      improvePoints:
+        Array.isArray(res.improvePoints) && res.improvePoints.length > 0
+          ? res.improvePoints.slice(0, 2).map((s) => String(s))
+          : localEval.improvePoints,
+      tomorrowTip: String(res.tomorrowTip || localEval.tomorrowTip)
+    };
+  }
+
   async function testConnection(apiKey, model) {
     const res = await callGemini(apiKey, model, [
       { text: 'Return JSON: {"ok": true, "message": "接続成功"}' }
@@ -839,6 +900,7 @@ ${exerciseSummary}
     analyzeMealImage,
     analyzeExerciseScreenshot,
     generateAiRecommendations,
+    generateDailyEvaluation,
     searchCommercialProducts,
     testConnection
   };
