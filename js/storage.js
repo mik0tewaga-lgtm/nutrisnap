@@ -7,6 +7,7 @@ window.NutriSnap = window.NutriSnap || {};
   const KEYS = {
     MEALS: 'nutrisnap_meals_v1',
     EXERCISES: 'nutrisnap_exercises_v1',
+    WEIGHTS: 'nutrisnap_weights_v1',
     PROFILE: 'nutrisnap_profile_v1',
     SETTINGS: 'nutrisnap_settings_v1',
     FAVORITES: 'nutrisnap_favorites_v1',
@@ -205,6 +206,69 @@ window.NutriSnap = window.NutriSnap || {};
     saveAllExercises(list);
   }
 
+  // --- 体重記録 (CRUD) ---
+  function getAllWeights() {
+    const list = safeParse(localStorage.getItem(KEYS.WEIGHTS), []);
+    if (!Array.isArray(list)) return [];
+    return list
+      .filter((w) => w && w.date && Number.isFinite(Number(w.weight)) && Number(w.weight) > 0)
+      .sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  }
+
+  function saveAllWeights(list) {
+    try {
+      const sorted = (list || []).slice().sort((a, b) => String(a.date).localeCompare(String(b.date)));
+      localStorage.setItem(KEYS.WEIGHTS, JSON.stringify(sorted));
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function getWeightByDate(dateStr) {
+    return getAllWeights().find((w) => w.date === dateStr) || null;
+  }
+
+  function upsertWeight(dateStr, entry) {
+    const targetDate = dateStr || getTodayStr();
+    const weightVal = Math.round(Number(entry && entry.weight) * 10) / 10;
+    if (!Number.isFinite(weightVal) || weightVal < 15 || weightVal > 300) {
+      throw new Error('体重は 15〜300 kg の範囲で入力してください');
+    }
+    const rawFat = entry && entry.bodyFat !== '' && entry.bodyFat !== null && entry.bodyFat !== undefined
+      ? Math.round(Number(entry.bodyFat) * 10) / 10
+      : null;
+    const bodyFat = rawFat !== null && Number.isFinite(rawFat) && rawFat >= 2 && rawFat <= 70 ? rawFat : null;
+    const memo = typeof (entry && entry.memo) === 'string' ? entry.memo.trim().slice(0, 120) : '';
+
+    const list = getAllWeights();
+    const idx = list.findIndex((w) => w.date === targetDate);
+    const record = { date: targetDate, weight: weightVal, bodyFat, memo };
+    let updated = false;
+    if (idx >= 0) {
+      list[idx] = record;
+      updated = true;
+    } else {
+      list.push(record);
+    }
+    saveAllWeights(list);
+
+    // 最新日付の体重記録ならプロフィール体重も同期（METs計算等に反映）
+    const latest = getAllWeights().slice(-1)[0];
+    if (latest && latest.date === targetDate) {
+      const prof = getProfile();
+      prof.weight = weightVal;
+      saveProfile(prof);
+    }
+
+    return { record, updated };
+  }
+
+  function deleteWeight(dateStr) {
+    const list = getAllWeights().filter((w) => w.date !== dateStr);
+    saveAllWeights(list);
+  }
+
   function getProfile() {
     const saved = safeParse(localStorage.getItem(KEYS.PROFILE), null);
     if (!saved) return JSON.parse(JSON.stringify(DEFAULT_PROFILE));
@@ -369,15 +433,44 @@ window.NutriSnap = window.NutriSnap || {};
       memo: 'サンプル運動データ（食事とは別に集計され、残り枠に合算されます）'
     });
     saveAllExercises(exList);
+
+    // 体重推移サンプル（未記録の日のみ補完してグラフを体験しやすくする）
+    const weights = getAllWeights();
+    const existingWeightDates = new Set(weights.map((w) => w.date));
+    const baseW = Number(prof.weight) || 56;
+    const sampleWeightOffsets = [
+      { offset: 6, diff: 0.6 },
+      { offset: 5, diff: 0.5 },
+      { offset: 4, diff: 0.3 },
+      { offset: 3, diff: 0.4 },
+      { offset: 2, diff: 0.2 },
+      { offset: 1, diff: 0.1 },
+      { offset: 0, diff: 0.0 }
+    ];
+    sampleWeightOffsets.forEach((sw) => {
+      const d = new Date(today + 'T00:00:00');
+      d.setDate(d.getDate() - sw.offset);
+      const dStr = getTodayStr(d);
+      if (!existingWeightDates.has(dStr)) {
+        weights.push({
+          date: dStr,
+          weight: Math.round((baseW + sw.diff) * 10) / 10,
+          bodyFat: null,
+          memo: 'サンプル体重データ'
+        });
+      }
+    });
+    saveAllWeights(weights);
   }
 
   function exportAllData() {
     return JSON.stringify({
-      version: 2,
+      version: 3,
       exportedAt: new Date().toISOString(),
       profile: getProfile(),
       meals: getAllMeals(),
       exercises: getAllExercises(),
+      weights: getAllWeights(),
       favorites: getFavorites()
     }, null, 2);
   }
@@ -476,6 +569,23 @@ window.NutriSnap = window.NutriSnap || {};
     };
   }
 
+  function sanitizeWeight(entry) {
+    if (!entry || typeof entry !== 'object') return null;
+    const rawW = Number(entry.weight);
+    if (!Number.isFinite(rawW) || rawW < 15 || rawW > 300) return null;
+    const weight = Math.round(rawW * 10) / 10;
+    const rawFat =
+      entry.bodyFat !== null && entry.bodyFat !== undefined && entry.bodyFat !== ''
+        ? sanitizeNumber(entry.bodyFat, 2, 70, 1)
+        : null;
+    return {
+      date: sanitizeDate(entry.date),
+      weight,
+      bodyFat: rawFat && rawFat >= 2 ? rawFat : null,
+      memo: sanitizeString(entry.memo, 120)
+    };
+  }
+
   function sanitizeFavorite(fav) {
     if (!fav || typeof fav !== 'object') return null;
     return {
@@ -523,6 +633,13 @@ window.NutriSnap = window.NutriSnap || {};
     if (Array.isArray(parsed.exercises)) {
       saveAllExercises(parsed.exercises.map(sanitizeExercise).filter(Boolean));
     }
+    if (Array.isArray(parsed.weights)) {
+      const dedup = new Map();
+      parsed.weights.map(sanitizeWeight).filter(Boolean).forEach((w) => {
+        dedup.set(w.date, w);
+      });
+      saveAllWeights(Array.from(dedup.values()));
+    }
     const profile = sanitizeProfile(parsed.profile);
     if (profile) saveProfile(profile);
     if (Array.isArray(parsed.favorites)) {
@@ -535,6 +652,7 @@ window.NutriSnap = window.NutriSnap || {};
   function clearAllData() {
     localStorage.removeItem(KEYS.MEALS);
     localStorage.removeItem(KEYS.EXERCISES);
+    localStorage.removeItem(KEYS.WEIGHTS);
     localStorage.removeItem(KEYS.FAVORITES);
   }
 
@@ -551,6 +669,10 @@ window.NutriSnap = window.NutriSnap || {};
     upsertDailyStepsExercise,
     updateExercise,
     deleteExercise,
+    getAllWeights,
+    getWeightByDate,
+    upsertWeight,
+    deleteWeight,
     getProfile,
     saveProfile,
     getSettings,

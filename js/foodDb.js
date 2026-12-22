@@ -664,8 +664,10 @@ window.NutriSnap = window.NutriSnap || {};
     { id: 'oden_konbu', name: 'おでん 結び昆布（1個）', aliases: ['おでん', '結び昆布', '昆布巻', 'こんぶ', 'コンビニおでん'], category: '野菜・汁物', unit: '1個', kcal: 5, p: 0.3, f: 0.1, c: 1.5, fiber: 1.0 },
     { id: 'oden_yakidofu', name: 'おでん 焼き豆腐（1個）', aliases: ['おでん', '焼き豆腐', '焼豆腐', '豆腐', 'コンビニおでん'], category: 'たんぱく質', unit: '1個', kcal: 58, p: 5.4, f: 3.6, c: 1.1, fiber: 0.3 },
     { id: 'oden_potato', name: 'おでん じゃがいも（1個）', aliases: ['おでん', 'おでんじゃがいも', 'じゃがいも', 'コンビニおでん'], category: '野菜・汁物', unit: '1個', kcal: 75, p: 1.7, f: 0.1, c: 17.5, fiber: 1.5 },
-    { id: 'dish_nabe', name: '寄せ鍋 / キムチ鍋（1人前・〆なし）', aliases: ['鍋', '寄せ鍋', 'キムチ鍋', 'ちゃんこ鍋', '水炊き'], category: '野菜・汁物', unit: '1人前', kcal: 330, p: 28.0, f: 14.5, c: 22.0, fiber: 5.5 },
-    { id: 'dish_sukiyaki', name: 'すき焼き（1人前・卵1個付）', aliases: ['すき焼き', 'すきやき'], category: 'たんぱく質', unit: '1人前', kcal: 560, p: 29.0, f: 32.0, c: 36.0, fiber: 3.2 },
+    { id: 'dish_nabe', name: '寄せ鍋 / キムチ鍋（1人前・〆なし）', aliases: ['鍋', '寄せ鍋', 'キムチ鍋', 'ちゃんこ鍋', '水炊き', '豆乳鍋'], category: '野菜・汁物', unit: '1人前', kcal: 330, p: 28.0, f: 14.5, c: 22.0, fiber: 5.5 },
+    { id: 'dish_motsunabe', name: 'もつ鍋（1人前）', aliases: ['鍋', 'もつ鍋', 'モツ鍋', '博多もつ鍋', 'ホルモン鍋'], category: 'たんぱく質', unit: '1人前', kcal: 445, p: 23.0, f: 29.0, c: 20.5, fiber: 4.5 },
+    { id: 'dish_sukiyaki', name: 'すき焼き（1人前・卵1個付）', aliases: ['すき焼き', 'すきやき', '鍋'], category: 'たんぱく質', unit: '1人前', kcal: 560, p: 29.0, f: 32.0, c: 36.0, fiber: 3.2 },
+    { id: 'dish_yakiniku', name: '焼肉（定番盛り合わせ）', aliases: ['焼肉', '焼き肉', 'やきにく', '焼肉カスタム', '牛タン', 'カルビ', 'ハラミ', 'ホルモン', '焼肉食べ放題'], brand: '外食チェーン', category: '外食', unit: '1人前', kcal: 826, p: 36.9, f: 65.1, c: 19.8, fiber: 4.3 },
     { id: 'dish_hiyashi_chuka', name: '冷やし中華（1人前）', aliases: ['冷やし中華', '冷麺'], category: '麺類', unit: '1人前', kcal: 515, p: 19.0, f: 13.5, c: 78.5, fiber: 3.6 },
     { id: 'dish_somen', name: 'そうめん（乾麺2束 100g・つゆ付）', aliases: ['そうめん', '素麺', 'ひやむぎ'], category: '麺類', unit: '1人前(2束)', kcal: 355, p: 10.5, f: 1.2, c: 73.0, fiber: 2.2 },
     { id: 'dish_napolitan', name: 'ナポリタン（喫茶店・1人前）', aliases: ['ナポリタン', 'スパゲッティ', 'パスタ'], category: '麺類', unit: '1人前', kcal: 585, p: 17.5, f: 18.0, c: 86.0, fiber: 4.0 },
@@ -898,6 +900,7 @@ window.NutriSnap = window.NutriSnap || {};
     { id: 'rm_half_chahan', name: 'ラーメン屋の半チャーハン（サイドセット）', aliases: ['ラーメン', '半チャーハン', '半炒飯', 'ミニチャーハン'], brand: 'ラーメン', category: '丼・定食', unit: '1杯(約160g)', kcal: 335, p: 8.8, f: 11.8, c: 47.5, fiber: 1.0 },
 
     // --- 寿司・回転寿司（スシロー・くら寿司・はま寿司・スーパー定番） ---
+    { id: 'su_kaiten_set', name: '回転寿司（定番6皿盛り）', aliases: ['回転寿司', 'かいてんずし', '寿司', 'すし', '皿数', 'スシロー', 'くら寿司', 'はま寿司', 'かっぱ寿司'], brand: '寿司', category: '外食', unit: '6皿(12貫)', kcal: 668, p: 36.4, f: 18.0, c: 82.6, fiber: 1.4 },
     { id: 'su_maguro', name: '寿司 まぐろ赤身（2貫・1皿）', aliases: ['寿司', 'すし', '回転寿司', 'まぐろ', 'マグロ', '赤身', 'スシロー', 'くら寿司', 'はま寿司'], brand: '寿司', category: '外食', unit: '2貫(1皿)', kcal: 84, p: 6.8, f: 0.5, c: 13.0, fiber: 0.2 },
     { id: 'su_chutoro', name: '寿司 中とろ（1貫）', aliases: ['寿司', 'すし', '回転寿司', '中とろ', '中トロ', 'まぐろ'], brand: '寿司', category: '外食', unit: '1貫', kcal: 68, p: 3.4, f: 3.2, c: 6.5, fiber: 0.1 },
     { id: 'su_otoro', name: '寿司 大とろ（1貫）', aliases: ['寿司', 'すし', '回転寿司', '大とろ', '大トロ', 'まぐろ'], brand: '寿司', category: '外食', unit: '1貫', kcal: 92, p: 3.0, f: 6.0, c: 6.5, fiber: 0.1 },

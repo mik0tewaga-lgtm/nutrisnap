@@ -33,6 +33,15 @@
     },
     odenCustomActive: false,
     odenCounts: {},
+    nabeCustomActive: false,
+    nabeSoup: 'yose',
+    nabeCounts: {},
+    nabeShime: 'none',
+    yakinikuCustomActive: false,
+    yakinikuCounts: {},
+    sushiCustomActive: false,
+    sushiCounts: {},
+    sushiShari: 'normal',
     draftItems: [],
     draftSource: 'manual',
     draftComment: '',
@@ -43,6 +52,7 @@
     editingExerciseId: null,
     exScreenshotDataUrl: null,
     editingMealId: null,
+    weightRange: '14',
     mobileTab: 'home'
   };
 
@@ -183,6 +193,7 @@
     renderExerciseTimeline(exercises);
     renderRecommendations(summary, meals, exercises);
     renderWeeklyChart(profile.targets.kcal);
+    renderWeightSection(profile);
     renderFavorites();
     renderExerciseQuickList($('exerciseSearchInput') ? $('exerciseSearchInput').value : '');
   }
@@ -853,6 +864,204 @@
     `;
   }
 
+  function renderWeightSection(profile) {
+    const chartEl = $('weightChart');
+    const summaryEl = $('weightSummaryLabel');
+    const recentEl = $('weightRecentList');
+    const dateLabelEl = $('weightDateInputLabel');
+    const weightInput = $('weightInput');
+    const bodyFatInput = $('bodyFatInput');
+    const delBtn = $('btnDeleteWeight');
+    if (!chartEl) return;
+
+    const allWeights = NS.Storage.getAllWeights();
+    const todayEntry = allWeights.find((w) => w.date === state.selectedDate) || null;
+    const latestEntry = allWeights.length > 0 ? allWeights[allWeights.length - 1] : null;
+    const prevEntry = allWeights.length > 1 ? allWeights[allWeights.length - 2] : null;
+
+    // 選択日のラベルとフォーム初期値同期
+    if (dateLabelEl) {
+      const shortDate = state.selectedDate === NS.Storage.getTodayStr()
+        ? '今日'
+        : `${Number(state.selectedDate.slice(5, 7))}/${Number(state.selectedDate.slice(8, 10))}`;
+      dateLabelEl.textContent = `${shortDate}の体重 (kg)`;
+    }
+    if (weightInput && document.activeElement !== weightInput) {
+      weightInput.value = todayEntry ? todayEntry.weight : '';
+      weightInput.placeholder = `例: ${(latestEntry ? latestEntry.weight : profile.weight || 56).toFixed(1)}`;
+    }
+    if (bodyFatInput && document.activeElement !== bodyFatInput) {
+      bodyFatInput.value = todayEntry && todayEntry.bodyFat !== null ? todayEntry.bodyFat : '';
+    }
+    if (delBtn) {
+      delBtn.classList.toggle('hidden', !todayEntry);
+    }
+
+    // 期間ピルのアクティブ状態更新
+    document.querySelectorAll('[data-weight-range]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.weightRange === String(state.weightRange || '14'));
+    });
+
+    // サマリー（最新体重・前回比・BMI）
+    if (summaryEl) {
+      if (latestEntry) {
+        const heightM = (Number(profile.height) || 162) / 100;
+        const bmi = heightM > 0 ? (latestEntry.weight / (heightM * heightM)).toFixed(1) : '--';
+        let diffText = '';
+        if (prevEntry) {
+          const diff = Math.round((latestEntry.weight - prevEntry.weight) * 10) / 10;
+          const sign = diff > 0 ? '+' : '';
+          diffText = `・前回比 ${sign}${diff.toFixed(1)} kg`;
+        }
+        const fatText = latestEntry.bodyFat !== null ? `・体脂肪 ${latestEntry.bodyFat}%` : '';
+        summaryEl.textContent = `最新 ${latestEntry.weight.toFixed(1)} kg${diffText}${fatText}（BMI ${bmi}）`;
+      } else {
+        summaryEl.textContent = `体重を記録すると推移グラフとBMIが表示されます（現在設定: ${profile.weight || 56} kg）`;
+      }
+    }
+
+    // 期間フィルタ適用
+    let filtered = allWeights;
+    const range = String(state.weightRange || '14');
+    if (range !== 'all') {
+      const days = Number(range) || 14;
+      const cutoff = new Date();
+      cutoff.setDate(cutoff.getDate() - (days - 1));
+      const cutoffStr = NS.Storage.getTodayStr(cutoff);
+      filtered = allWeights.filter((w) => w.date >= cutoffStr);
+    }
+
+    if (filtered.length === 0) {
+      chartEl.innerHTML = `
+        <div class="weight-empty">
+          まだこの期間の体重記録がありません。上の欄から体重を入力して「記録する」を押すと折れ線グラフが描かれます。
+        </div>
+      `;
+      if (recentEl) recentEl.innerHTML = '';
+      return;
+    }
+
+    // SVG折れ線グラフ描画
+    const W = 380;
+    const H = 158;
+    const padL = 42;
+    const padR = 16;
+    const padT = 18;
+    const padB = 26;
+    const plotW = W - padL - padR;
+    const plotH = H - padT - padB;
+
+    const vals = filtered.map((w) => w.weight);
+    const rawMin = Math.min(...vals);
+    const rawMax = Math.max(...vals);
+    const span = Math.max(1.0, rawMax - rawMin);
+    const minVal = Math.floor((rawMin - span * 0.25) * 2) / 2;
+    const maxVal = Math.ceil((rawMax + span * 0.25) * 2) / 2;
+    const ySpan = Math.max(0.5, maxVal - minVal);
+
+    const xAt = (idx) => {
+      if (filtered.length === 1) return padL + plotW / 2;
+      return padL + (idx / (filtered.length - 1)) * plotW;
+    };
+    const yAt = (val) => padT + plotH - ((val - minVal) / ySpan) * plotH;
+
+    const points = filtered.map((w, idx) => ({
+      ...w,
+      x: xAt(idx),
+      y: yAt(w.weight),
+      shortLabel: `${Number(w.date.slice(5, 7))}/${Number(w.date.slice(8, 10))}`
+    }));
+
+    const linePath = points.map((pt, i) => `${i === 0 ? 'M' : 'L'} ${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`).join(' ');
+    const areaPath =
+      points.length > 1
+        ? `${linePath} L ${points[points.length - 1].x.toFixed(1)} ${(padT + plotH).toFixed(1)} L ${points[0].x.toFixed(1)} ${(padT + plotH).toFixed(1)} Z`
+        : '';
+
+    // 水平グリッド3本（最小・中間・最大）
+    const midVal = (minVal + maxVal) / 2;
+    const yTicks = [maxVal, midVal, minVal];
+    const gridHtml = yTicks
+      .map((val) => {
+        const y = yAt(val).toFixed(1);
+        return `
+          <line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" class="weight-grid-line" />
+          <text x="${padL - 6}" y="${(Number(y) + 3.5).toFixed(1)}" text-anchor="end" class="weight-axis-label">${val.toFixed(1)}</text>
+        `;
+      })
+      .join('');
+
+    // X軸ラベル（間引き表示で重なり防止）
+    const maxXLabels = 5;
+    const step = Math.max(1, Math.ceil((points.length - 1) / (maxXLabels - 1)));
+    const xLabelsHtml = points
+      .map((pt, idx) => {
+        const show = idx === 0 || idx === points.length - 1 || idx % step === 0;
+        if (!show) return '';
+        return `<text x="${pt.x.toFixed(1)}" y="${H - 6}" text-anchor="middle" class="weight-axis-label">${pt.shortLabel}</text>`;
+      })
+      .join('');
+
+    const dotsHtml = points
+      .map((pt, idx) => {
+        const isSelected = pt.date === state.selectedDate;
+        const isLast = idx === points.length - 1;
+        const fatTip = pt.bodyFat !== null ? ` / 体脂肪 ${pt.bodyFat}%` : '';
+        return `
+          <g class="weight-point-group" data-weight-date="${pt.date}" style="cursor:pointer;">
+            <title>${pt.date}: ${pt.weight.toFixed(1)} kg${fatTip}</title>
+            <circle cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="10" fill="transparent" />
+            <circle cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="${isSelected ? 5.2 : 3.8}" class="weight-dot ${isSelected ? 'selected' : ''}" />
+            ${isSelected || isLast ? `<text x="${pt.x.toFixed(1)}" y="${(pt.y - 9).toFixed(1)}" text-anchor="middle" class="weight-val-tag">${pt.weight.toFixed(1)}</text>` : ''}
+          </g>
+        `;
+      })
+      .join('');
+
+    chartEl.innerHTML = `
+      <svg class="weight-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="体重推移グラフ">
+        <defs>
+          <linearGradient id="weightAreaGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#10b981" stop-opacity="0.26" />
+            <stop offset="100%" stop-color="#10b981" stop-opacity="0.02" />
+          </linearGradient>
+        </defs>
+        ${gridHtml}
+        ${areaPath ? `<path d="${areaPath}" fill="url(#weightAreaGrad)" />` : ''}
+        ${points.length > 1 ? `<path d="${linePath}" fill="none" class="weight-line" />` : ''}
+        ${xLabelsHtml}
+        ${dotsHtml}
+      </svg>
+    `;
+
+    // 直近5件のクイックチップ
+    if (recentEl) {
+      const recent = allWeights.slice(-5).reverse();
+      recentEl.innerHTML = recent
+        .map((entry) => {
+          const idxAll = allWeights.findIndex((w) => w.date === entry.date);
+          const prev = idxAll > 0 ? allWeights[idxAll - 1] : null;
+          let deltaBadge = '';
+          if (prev) {
+            const d = Math.round((entry.weight - prev.weight) * 10) / 10;
+            const cls = d < 0 ? 'down' : d > 0 ? 'up' : 'flat';
+            deltaBadge = `<span class="weight-delta ${cls}">${d > 0 ? '+' : ''}${d.toFixed(1)}</span>`;
+          }
+          const isSel = entry.date === state.selectedDate;
+          const md = `${Number(entry.date.slice(5, 7))}/${Number(entry.date.slice(8, 10))}`;
+          return `
+            <button type="button" class="weight-recent-chip ${isSel ? 'selected' : ''}" data-weight-date="${entry.date}">
+              <span class="weight-chip-date">${md}</span>
+              <strong>${entry.weight.toFixed(1)}kg</strong>
+              ${entry.bodyFat !== null ? `<span class="weight-chip-fat">${entry.bodyFat}%</span>` : ''}
+              ${deltaBadge}
+            </button>
+          `;
+        })
+        .join('');
+    }
+  }
+
   function renderQuickFoodList(query) {
     const rawQ = (query || '').trim();
     const norm = NS.ProductSearch && NS.ProductSearch.normalizeSearchText
@@ -1398,6 +1607,410 @@
     }
   }
 
+  // =========================================================
+  // 鍋料理カスタムマスター
+  // =========================================================
+  const NABE_SOUPS = [
+    { key: 'yose', name: '寄せ鍋だし', kcal: 35, p: 2.2, f: 0.4, c: 5.5, fiber: 0.2 },
+    { key: 'mizutaki', name: '水炊き・昆布だし', kcal: 15, p: 1.0, f: 0.1, c: 2.5, fiber: 0.1 },
+    { key: 'kimchi', name: 'キムチチゲ', kcal: 75, p: 3.5, f: 2.8, c: 9.2, fiber: 1.2 },
+    { key: 'tonyu', name: 'ごま豆乳', kcal: 115, p: 5.2, f: 6.8, c: 8.5, fiber: 0.8 },
+    { key: 'motsu', name: 'もつ鍋スープ', kcal: 85, p: 3.8, f: 3.5, c: 9.5, fiber: 0.4 },
+    { key: 'sukiyaki', name: 'すき焼き割り下', kcal: 110, p: 2.5, f: 0.2, c: 24.5, fiber: 0.2 }
+  ];
+
+  const NABE_GROUPS = [
+    {
+      label: '肉・魚介（1人前目安）',
+      items: [
+        { key: 'pork_belly', name: '豚バラ(50g)', kcal: 195, p: 7.2, f: 17.5, c: 0.1, fiber: 0.0 },
+        { key: 'pork_loin', name: '豚ロース(50g)', kcal: 124, p: 9.7, f: 9.6, c: 0.1, fiber: 0.0 },
+        { key: 'chicken_thigh', name: '鶏もも(60g)', kcal: 118, p: 10.2, f: 8.4, c: 0.0, fiber: 0.0 },
+        { key: 'tsukune', name: '鶏つくね(3個)', kcal: 115, p: 9.5, f: 5.8, c: 5.6, fiber: 0.3 },
+        { key: 'beef_belly', name: '牛バラ(50g)', kcal: 185, p: 7.2, f: 16.5, c: 0.2, fiber: 0.0 },
+        { key: 'motsu_meat', name: '牛もつ(60g)', kcal: 175, p: 7.5, f: 15.8, c: 0.0, fiber: 0.0 },
+        { key: 'cod_fish', name: 'タラ・白身魚', kcal: 48, p: 10.6, f: 0.2, c: 0.1, fiber: 0.0 },
+        { key: 'seafood', name: 'えび・牡蠣', kcal: 55, p: 9.2, f: 1.0, c: 1.8, fiber: 0.0 }
+      ]
+    },
+    {
+      label: '野菜・豆腐・追加具材',
+      items: [
+        { key: 'veg_leaf', name: '白菜・キャベツ', kcal: 25, p: 1.4, f: 0.2, c: 5.2, fiber: 2.2 },
+        { key: 'mushroom', name: '長ねぎ・きのこ', kcal: 20, p: 1.5, f: 0.2, c: 4.5, fiber: 2.4 },
+        { key: 'tofu', name: '豆腐(1/4丁)', kcal: 52, p: 4.9, f: 3.1, c: 1.5, fiber: 0.3 },
+        { key: 'aburaage', name: '厚揚げ・油揚げ', kcal: 75, p: 5.2, f: 5.6, c: 0.8, fiber: 0.2 },
+        { key: 'harusame', name: '春雨・マロニー', kcal: 65, p: 0.1, f: 0.0, c: 16.2, fiber: 0.4 },
+        { key: 'gyoza', name: '水餃子(3個)', kcal: 125, p: 4.8, f: 4.5, c: 16.0, fiber: 0.8 },
+        { key: 'egg', name: '生卵(1個)', kcal: 76, p: 6.4, f: 5.2, c: 0.2, fiber: 0.0 }
+      ]
+    }
+  ];
+
+  const NABE_SHIMES = [
+    { key: 'none', name: '〆なし', kcal: 0, p: 0, f: 0, c: 0, fiber: 0 },
+    { key: 'zosui', name: '雑炊(ごはん+卵)', kcal: 295, p: 10.2, f: 5.8, c: 49.5, fiber: 0.5 },
+    { key: 'udon_half', name: 'うどん半玉', kcal: 125, p: 3.2, f: 0.5, c: 26.5, fiber: 1.0 },
+    { key: 'udon_full', name: 'うどん1玉', kcal: 250, p: 6.4, f: 1.0, c: 53.0, fiber: 2.0 },
+    { key: 'ramen', name: '〆ラーメン', kcal: 265, p: 8.2, f: 2.2, c: 52.0, fiber: 1.8 },
+    { key: 'mochi', name: '切り餅(1個)', kcal: 118, p: 2.0, f: 0.3, c: 25.4, fiber: 0.3 }
+  ];
+
+  function isNabeCustomMealName(name) {
+    if (!name) return false;
+    if (/アルミ鍋|鍋焼きうどん|鍋焼うどん|カップ|冷凍/.test(name)) return false;
+    return /寄せ鍋|キムチ鍋|もつ鍋|ちゃんこ鍋|水炊き|豆乳鍋|すき焼き|豚しゃぶ|しゃぶしゃぶ/.test(name);
+  }
+
+  function setNabePreset(type) {
+    state.nabeCounts = {};
+    state.nabeShime = 'none';
+    if (type === 'yose') {
+      state.nabeSoup = 'yose';
+      state.nabeCounts = { chicken_thigh: 1, cod_fish: 1, veg_leaf: 1, mushroom: 1, tofu: 1 };
+    } else if (type === 'kimchi') {
+      state.nabeSoup = 'kimchi';
+      state.nabeCounts = { pork_belly: 1, veg_leaf: 1, mushroom: 1, tofu: 1 };
+    } else if (type === 'motsu') {
+      state.nabeSoup = 'motsu';
+      state.nabeCounts = { motsu_meat: 1, veg_leaf: 1, mushroom: 1, tofu: 1 };
+    } else if (type === 'sukiyaki') {
+      state.nabeSoup = 'sukiyaki';
+      state.nabeCounts = { beef_belly: 1, veg_leaf: 1, mushroom: 1, tofu: 1, egg: 1 };
+    } else if (type === 'shabu') {
+      state.nabeSoup = 'mizutaki';
+      state.nabeCounts = { pork_loin: 2, veg_leaf: 1, mushroom: 1, tofu: 1 };
+    } else {
+      state.nabeSoup = 'yose';
+    }
+    renderNabeCustomUi();
+  }
+
+  function renderNabeCustomUi() {
+    const wrap = $('nabeGroupsWrap');
+    const summaryEl = $('nabeSelectedSummary');
+    if (!wrap) return;
+
+    const soupHtml = `
+      <div class="ramen-custom-group oden-group">
+        <span class="nabe-group-label">スープ・だし</span>
+        <div class="ramen-chip-row">
+          ${NABE_SOUPS.map(
+            (s) => `
+            <button type="button" class="custom-select-chip nabe-select-chip ${state.nabeSoup === s.key ? 'active' : ''}" data-nabe-soup="${s.key}">
+              ${escapeHtml(s.name)} <span class="oden-chip-kcal">${s.kcal}</span>
+            </button>
+          `
+          ).join('')}
+        </div>
+      </div>
+    `;
+
+    const itemsHtml = NABE_GROUPS.map(
+      (g) => `
+      <div class="ramen-custom-group oden-group">
+        <span class="nabe-group-label">${escapeHtml(g.label)}</span>
+        <div class="ramen-chip-row">
+          ${g.items
+            .map((it) => {
+              const cnt = Number(state.nabeCounts[it.key]) || 0;
+              return `
+                <div class="nabe-chip-wrap ${cnt > 0 ? 'active' : ''}">
+                  <button type="button" class="nabe-chip-add" data-nabe-add="${it.key}" title="タップで追加 (${it.kcal}kcal)">
+                    <span>${escapeHtml(it.name)}</span>
+                    <span class="oden-chip-kcal">${it.kcal}</span>
+                    ${cnt > 0 ? `<span class="oden-chip-count">×${cnt}</span>` : ''}
+                  </button>
+                  ${cnt > 0 ? `<button type="button" class="oden-chip-dec" data-nabe-dec="${it.key}" aria-label="${escapeHtml(it.name)}を1つ減らす">－</button>` : ''}
+                </div>
+              `;
+            })
+            .join('')}
+        </div>
+      </div>
+    `
+    ).join('');
+
+    const shimeHtml = `
+      <div class="ramen-custom-group oden-group">
+        <span class="nabe-group-label">〆（しめ）</span>
+        <div class="ramen-chip-row">
+          ${NABE_SHIMES.map(
+            (sh) => `
+            <button type="button" class="custom-select-chip nabe-select-chip ${state.nabeShime === sh.key ? 'active' : ''}" data-nabe-shime="${sh.key}">
+              ${escapeHtml(sh.name)}${sh.kcal > 0 ? ` <span class="oden-chip-kcal">+${sh.kcal}</span>` : ''}
+            </button>
+          `
+          ).join('')}
+        </div>
+      </div>
+    `;
+
+    wrap.innerHTML = soupHtml + itemsHtml + shimeHtml;
+
+    if (summaryEl) {
+      const soupObj = NABE_SOUPS.find((s) => s.key === state.nabeSoup) || NABE_SOUPS[0];
+      const shimeObj = NABE_SHIMES.find((s) => s.key === state.nabeShime) || NABE_SHIMES[0];
+      const picked = [];
+      let totalKcal = soupObj.kcal + shimeObj.kcal;
+      NABE_GROUPS.forEach((g) => {
+        g.items.forEach((it) => {
+          const cnt = Number(state.nabeCounts[it.key]) || 0;
+          if (cnt > 0) {
+            picked.push(cnt > 1 ? `${it.name.split('(')[0]}×${cnt}` : it.name.split('(')[0]);
+            totalKcal += it.kcal * cnt;
+          }
+        });
+      });
+      const shimeLabel = shimeObj.key !== 'none' ? ` ＋ ${shimeObj.name}` : '';
+      summaryEl.textContent =
+        picked.length > 0
+          ? `${soupObj.name}：${picked.join('・')}${shimeLabel} ＝ ${totalKcal} kcal`
+          : `${soupObj.name}（下の具材をタップして追加してください）`;
+    }
+  }
+
+  // =========================================================
+  // 焼肉カスタムマスター
+  // =========================================================
+  const YAKINIKU_GROUPS = [
+    {
+      label: 'お肉（1人前・約60〜80g目安）',
+      items: [
+        { key: 'gyutan', name: '牛タン塩', kcal: 185, p: 11.2, f: 15.2, c: 0.4, fiber: 0.0 },
+        { key: 'kalbi', name: '牛カルビ', kcal: 295, p: 9.6, f: 27.5, c: 0.6, fiber: 0.0 },
+        { key: 'jokalbi', name: '上カルビ', kcal: 345, p: 8.8, f: 33.0, c: 0.5, fiber: 0.0 },
+        { key: 'rosu', name: '牛ロース(赤身)', kcal: 165, p: 14.8, f: 11.2, c: 0.4, fiber: 0.0 },
+        { key: 'harami', name: '牛ハラミ', kcal: 225, p: 11.8, f: 18.8, c: 0.5, fiber: 0.0 },
+        { key: 'horumon', name: '牛ホルモン', kcal: 240, p: 8.5, f: 22.0, c: 0.2, fiber: 0.0 },
+        { key: 'liver', name: '牛レバー', kcal: 88, p: 13.0, f: 2.5, c: 2.5, fiber: 0.0 },
+        { key: 'tontoro', name: '豚トロ', kcal: 275, p: 8.5, f: 26.0, c: 0.2, fiber: 0.0 },
+        { key: 'butakalbi', name: '豚カルビ', kcal: 255, p: 9.2, f: 23.5, c: 0.2, fiber: 0.0 },
+        { key: 'chicken', name: '鶏もも', kcal: 145, p: 12.6, f: 10.2, c: 0.0, fiber: 0.0 },
+        { key: 'seseri', name: 'せせり・軟骨', kcal: 125, p: 13.2, f: 7.8, c: 0.0, fiber: 0.0 },
+        { key: 'wiener', name: 'ウインナー(3本)', kcal: 165, p: 6.5, f: 14.5, c: 1.5, fiber: 0.0 }
+      ]
+    },
+    {
+      label: 'ごはん・サイド・たれ',
+      items: [
+        { key: 'rice_m', name: 'ライス並', kcal: 250, p: 4.0, f: 0.5, c: 55.7, fiber: 0.5 },
+        { key: 'rice_l', name: 'ライス大', kcal: 360, p: 5.8, f: 0.7, c: 80.2, fiber: 0.7 },
+        { key: 'bibimbap', name: 'ビビンバ', kcal: 485, p: 14.5, f: 14.2, c: 73.5, fiber: 3.8 },
+        { key: 'reimen_half', name: '冷麺(ハーフ)', kcal: 235, p: 7.5, f: 1.8, c: 46.5, fiber: 1.5 },
+        { key: 'sanchu', name: 'サンチュ・サラダ', kcal: 48, p: 1.5, f: 2.8, c: 4.5, fiber: 2.0 },
+        { key: 'kimchi', name: 'キムチ盛り', kcal: 38, p: 1.8, f: 0.4, c: 6.8, fiber: 2.2 },
+        { key: 'wakame_soup', name: 'わかめスープ', kcal: 35, p: 2.0, f: 1.2, c: 3.8, fiber: 1.2 },
+        { key: 'tare', name: '焼肉のたれ', kcal: 35, p: 1.0, f: 0.4, c: 7.0, fiber: 0.1 }
+      ]
+    }
+  ];
+
+  function isYakinikuCustomMealName(name) {
+    if (!name) return false;
+    if (/たれ|タレ|弁当|定食|丼|おにぎり|パン|冷凍/.test(name)) return false;
+    return /^焼肉（定番盛り合わせ）|^焼肉盛り合わせ/.test(name) || name.trim() === '焼肉';
+  }
+
+  function setYakinikuPreset(type) {
+    state.yakinikuCounts = {};
+    if (type === 'classic') {
+      state.yakinikuCounts = { gyutan: 1, kalbi: 1, harami: 1, sanchu: 1, kimchi: 1, tare: 1 };
+    } else if (type === 'lean') {
+      state.yakinikuCounts = { gyutan: 1, rosu: 1, chicken: 1, sanchu: 1, kimchi: 1, wakame_soup: 1 };
+    }
+    renderYakinikuCustomUi();
+  }
+
+  function renderYakinikuCustomUi() {
+    const wrap = $('yakinikuGroupsWrap');
+    const summaryEl = $('yakinikuSelectedSummary');
+    if (!wrap) return;
+
+    wrap.innerHTML = YAKINIKU_GROUPS.map(
+      (g) => `
+      <div class="ramen-custom-group oden-group">
+        <span class="yakiniku-group-label">${escapeHtml(g.label)}</span>
+        <div class="ramen-chip-row">
+          ${g.items
+            .map((it) => {
+              const cnt = Number(state.yakinikuCounts[it.key]) || 0;
+              return `
+                <div class="yakiniku-chip-wrap ${cnt > 0 ? 'active' : ''}">
+                  <button type="button" class="yakiniku-chip-add" data-yakiniku-add="${it.key}" title="タップで追加 (${it.kcal}kcal)">
+                    <span>${escapeHtml(it.name)}</span>
+                    <span class="oden-chip-kcal">${it.kcal}</span>
+                    ${cnt > 0 ? `<span class="oden-chip-count">×${cnt}</span>` : ''}
+                  </button>
+                  ${cnt > 0 ? `<button type="button" class="oden-chip-dec" data-yakiniku-dec="${it.key}" aria-label="${escapeHtml(it.name)}を1つ減らす">－</button>` : ''}
+                </div>
+              `;
+            })
+            .join('')}
+        </div>
+      </div>
+    `
+    ).join('');
+
+    if (summaryEl) {
+      const picked = [];
+      let totalCount = 0;
+      let totalKcal = 0;
+      YAKINIKU_GROUPS.forEach((g) => {
+        g.items.forEach((it) => {
+          const cnt = Number(state.yakinikuCounts[it.key]) || 0;
+          if (cnt > 0) {
+            picked.push(cnt > 1 ? `${it.name}×${cnt}` : it.name);
+            totalCount += cnt;
+            totalKcal += it.kcal * cnt;
+          }
+        });
+      });
+      summaryEl.textContent =
+        picked.length > 0
+          ? `選択中(${totalCount}品)：${picked.join('・')} ＝ ${totalKcal} kcal`
+          : '部位が未選択です（下の部位・サイドをタップして追加してください）';
+    }
+  }
+
+  // =========================================================
+  // 回転寿司 皿数カウンターマスター
+  // =========================================================
+  const SUSHI_GROUPS = [
+    {
+      label: 'まぐろ・サーモン系',
+      items: [
+        { key: 'maguro', name: 'まぐろ赤身', kcal: 84, p: 6.8, f: 0.5, c: 13.0, fiber: 0.2, isSushi: true, pieces: 2 },
+        { key: 'chutoro', name: '中とろ(1貫)', kcal: 68, p: 3.4, f: 3.2, c: 6.5, fiber: 0.1, isSushi: true, pieces: 1 },
+        { key: 'otoro', name: '大とろ(1貫)', kcal: 92, p: 3.0, f: 6.0, c: 6.5, fiber: 0.1, isSushi: true, pieces: 1 },
+        { key: 'negitoro', name: 'ねぎまぐろ軍艦', kcal: 128, p: 5.4, f: 5.6, c: 13.8, fiber: 0.4, isSushi: true, pieces: 2 },
+        { key: 'salmon', name: 'サーモン', kcal: 124, p: 6.2, f: 5.0, c: 13.0, fiber: 0.2, isSushi: true, pieces: 2 },
+        { key: 'onion_salmon', name: 'オニオンサーモン', kcal: 152, p: 6.2, f: 8.2, c: 13.6, fiber: 0.4, isSushi: true, pieces: 2 },
+        { key: 'cheese_salmon', name: '炙りチーズサーモン', kcal: 168, p: 7.4, f: 9.4, c: 13.6, fiber: 0.2, isSushi: true, pieces: 2 }
+      ]
+    },
+    {
+      label: '白身・光り物・えび・貝・軍艦',
+      items: [
+        { key: 'hamachi', name: 'はまち/ぶり', kcal: 138, p: 6.4, f: 6.5, c: 13.0, fiber: 0.2, isSushi: true, pieces: 2 },
+        { key: 'tai', name: '真鯛/白身', kcal: 86, p: 5.8, f: 1.2, c: 13.0, fiber: 0.2, isSushi: true, pieces: 2 },
+        { key: 'engawa', name: 'えんがわ', kcal: 136, p: 4.5, f: 7.2, c: 13.0, fiber: 0.2, isSushi: true, pieces: 2 },
+        { key: 'aji', name: 'あじ/いわし', kcal: 96, p: 5.8, f: 2.2, c: 13.2, fiber: 0.2, isSushi: true, pieces: 2 },
+        { key: 'shimesaba', name: 'しめさば', kcal: 122, p: 5.6, f: 4.8, c: 13.8, fiber: 0.2, isSushi: true, pieces: 2 },
+        { key: 'ebi', name: 'えび/甘えび', kcal: 82, p: 5.8, f: 0.4, c: 13.4, fiber: 0.2, isSushi: true, pieces: 2 },
+        { key: 'ebi_avo', name: 'えびアボカド', kcal: 154, p: 5.8, f: 8.4, c: 14.2, fiber: 1.0, isSushi: true, pieces: 2 },
+        { key: 'hotate', name: 'ほたて/貝', kcal: 82, p: 5.4, f: 0.5, c: 13.6, fiber: 0.2, isSushi: true, pieces: 2 },
+        { key: 'ika', name: 'いか', kcal: 84, p: 5.4, f: 0.5, c: 13.6, fiber: 0.2, isSushi: true, pieces: 2 },
+        { key: 'tako', name: 'たこ', kcal: 78, p: 5.2, f: 0.4, c: 13.2, fiber: 0.2, isSushi: true, pieces: 2 },
+        { key: 'ikura', name: 'いくら軍艦', kcal: 116, p: 7.4, f: 3.4, c: 13.8, fiber: 0.5, isSushi: true, pieces: 2 },
+        { key: 'unagi', name: 'うなぎ/穴子', kcal: 132, p: 5.4, f: 5.2, c: 15.8, fiber: 0.2, isSushi: true, pieces: 2 }
+      ]
+    },
+    {
+      label: '玉子・巻物・サイド',
+      items: [
+        { key: 'tamago', name: '玉子', kcal: 112, p: 4.4, f: 3.0, c: 16.6, fiber: 0.2, isSushi: true, pieces: 2 },
+        { key: 'tekka', name: '鉄火巻き', kcal: 142, p: 7.6, f: 0.8, c: 25.2, fiber: 0.8, isSushi: true, pieces: 2 },
+        { key: 'natto_maki', name: '納豆巻き', kcal: 148, p: 5.4, f: 2.4, c: 26.5, fiber: 2.0, isSushi: true, pieces: 2 },
+        { key: 'kappa', name: 'かっぱ巻き', kcal: 118, p: 2.5, f: 0.5, c: 25.4, fiber: 1.0, isSushi: true, pieces: 2 },
+        { key: 'inari', name: 'いなり', kcal: 218, p: 6.2, f: 5.4, c: 36.2, fiber: 0.8, isSushi: true, pieces: 2 },
+        { key: 'chawanmushi', name: '茶碗蒸し', kcal: 105, p: 8.5, f: 4.8, c: 6.4, fiber: 0.4, isSushi: false, pieces: 0 },
+        { key: 'aosa_miso', name: 'あおさ味噌汁', kcal: 35, p: 2.6, f: 1.0, c: 4.0, fiber: 1.2, isSushi: false, pieces: 0 },
+        { key: 'kake_udon', name: 'かけうどん', kcal: 260, p: 7.2, f: 1.2, c: 54.0, fiber: 1.8, isSushi: false, pieces: 0 },
+        { key: 'potato', name: 'ポテト', kcal: 280, p: 3.5, f: 14.5, c: 34.0, fiber: 2.4, isSushi: false, pieces: 0 }
+      ]
+    }
+  ];
+
+  function isSushiCounterMealName(name) {
+    return /^回転寿司（定番6皿盛り）|^回転寿司（/.test(name || '') || (name || '').trim() === '回転寿司';
+  }
+
+  function getSushiItemAdjusted(it) {
+    if (state.sushiShari === 'half' && it.isSushi) {
+      const factor = (it.pieces || 2) / 2;
+      return {
+        kcal: Math.max(20, Math.round(it.kcal - 35 * factor)),
+        p: Math.max(0.5, Math.round((it.p - 0.6 * factor) * 10) / 10),
+        f: it.f,
+        c: Math.max(1.0, Math.round((it.c - 7.8 * factor) * 10) / 10),
+        fiber: it.fiber
+      };
+    }
+    return { kcal: it.kcal, p: it.p, f: it.f, c: it.c, fiber: it.fiber };
+  }
+
+  function setSushiPreset(type) {
+    state.sushiCounts = {};
+    if (type === 'classic6') {
+      state.sushiCounts = { maguro: 1, salmon: 1, hamachi: 1, ebi: 1, negitoro: 1, tamago: 1 };
+    } else if (type === 'lean5') {
+      state.sushiCounts = { maguro: 1, tai: 1, ebi: 1, ika: 1, hotate: 1, chawanmushi: 1 };
+    }
+    renderSushiCustomUi();
+  }
+
+  function renderSushiCustomUi() {
+    const wrap = $('sushiGroupsWrap');
+    const summaryEl = $('sushiSelectedSummary');
+    if (!wrap) return;
+
+    document.querySelectorAll('[data-sushi-shari]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.sushiShari === state.sushiShari);
+    });
+
+    wrap.innerHTML = SUSHI_GROUPS.map(
+      (g) => `
+      <div class="ramen-custom-group oden-group">
+        <span class="sushi-group-label">${escapeHtml(g.label)}</span>
+        <div class="ramen-chip-row">
+          ${g.items
+            .map((it) => {
+              const cnt = Number(state.sushiCounts[it.key]) || 0;
+              const adj = getSushiItemAdjusted(it);
+              return `
+                <div class="sushi-chip-wrap ${cnt > 0 ? 'active' : ''}">
+                  <button type="button" class="sushi-chip-add" data-sushi-add="${it.key}" title="タップで+1皿 (${adj.kcal}kcal)">
+                    <span>${escapeHtml(it.name)}</span>
+                    <span class="oden-chip-kcal">${adj.kcal}</span>
+                    ${cnt > 0 ? `<span class="oden-chip-count">×${cnt}</span>` : ''}
+                  </button>
+                  ${cnt > 0 ? `<button type="button" class="oden-chip-dec" data-sushi-dec="${it.key}" aria-label="${escapeHtml(it.name)}を1皿減らす">－</button>` : ''}
+                </div>
+              `;
+            })
+            .join('')}
+        </div>
+      </div>
+    `
+    ).join('');
+
+    if (summaryEl) {
+      const picked = [];
+      let totalPlates = 0;
+      let sideCount = 0;
+      let totalKcal = 0;
+      SUSHI_GROUPS.forEach((g) => {
+        g.items.forEach((it) => {
+          const cnt = Number(state.sushiCounts[it.key]) || 0;
+          if (cnt > 0) {
+            const adj = getSushiItemAdjusted(it);
+            picked.push(cnt > 1 ? `${it.name}×${cnt}` : it.name);
+            if (it.isSushi) totalPlates += cnt;
+            else sideCount += cnt;
+            totalKcal += adj.kcal * cnt;
+          }
+        });
+      });
+      const shariNote = state.sushiShari === 'half' ? '・シャリハーフ' : '';
+      const countText = sideCount > 0 ? `${totalPlates}皿＋サイド${sideCount}品` : `${totalPlates}皿`;
+      summaryEl.textContent =
+        picked.length > 0
+          ? `合計 ${countText}${shariNote}：${picked.join('・')} ＝ ${totalKcal} kcal`
+          : 'お皿が未選択です（食べたネタをタップして皿数をカウントしてください）';
+    }
+  }
+
   function isJiroMealName(name) {
     return /二郎|インスパイア|小ラーメン|ミニ・麺半分/.test(name || '');
   }
@@ -1442,6 +2055,26 @@
     document.querySelectorAll('[data-jiro-buta]').forEach((b) => {
       b.classList.toggle('active', b.dataset.jiroButa === 'normal');
     });
+  }
+
+  function renderDraftBreakdownList(breakdown) {
+    state.draftItems = breakdown;
+    const itemsBox = $('draftItemsBox');
+    if (!itemsBox) return;
+    if (breakdown.length > 0) {
+      itemsBox.classList.remove('hidden');
+      $('draftItemsList').innerHTML = breakdown
+        .map(
+          (it) => `
+          <li>
+            <span>${escapeHtml(it.name)}</span>
+            <span><strong>${it.kcal} kcal</strong> (P:${it.p}g F:${it.f}g C:${it.c}g)</span>
+          </li>`
+        )
+        .join('');
+    } else {
+      itemsBox.classList.add('hidden');
+    }
   }
 
   function applyDraftCalculations() {
@@ -1489,25 +2122,173 @@
         pickedLabels.length > 0
           ? `おでん（${pickedLabels.join('・')}）`
           : 'おでん（具材未選択）';
-      state.draftItems = breakdown;
-      const itemsBox = $('draftItemsBox');
-      if (itemsBox) {
-        if (breakdown.length > 0) {
-          itemsBox.classList.remove('hidden');
-          $('draftItemsList').innerHTML = breakdown
-            .map(
-              (it) => `
-              <li>
-                <span>${escapeHtml(it.name)}</span>
-                <span><strong>${it.kcal} kcal</strong> (P:${it.p}g F:${it.f}g C:${it.c}g)</span>
-              </li>`
-            )
-            .join('');
-        } else {
-          itemsBox.classList.add('hidden');
-        }
-      }
+      renderDraftBreakdownList(breakdown);
       renderOdenCustomUi();
+      return;
+    }
+
+    // 鍋料理カスタムモード
+    if (state.nabeCustomActive) {
+      const soupObj = NABE_SOUPS.find((s) => s.key === state.nabeSoup) || NABE_SOUPS[0];
+      const shimeObj = NABE_SHIMES.find((s) => s.key === state.nabeShime) || NABE_SHIMES[0];
+      let nKcal = Math.round(soupObj.kcal * mult);
+      let nP = Math.round(soupObj.p * mult * 10) / 10;
+      let nF = Math.round(soupObj.f * mult * 10) / 10;
+      let nC = Math.round(soupObj.c * mult * 10) / 10;
+      let nFiber = Math.round(soupObj.fiber * mult * 10) / 10;
+      const pickedLabels = [];
+      const breakdown = [{ name: `スープ: ${soupObj.name}`, kcal: nKcal, p: nP, f: nF, c: nC, fiber: nFiber }];
+
+      NABE_GROUPS.forEach((g) => {
+        g.items.forEach((it) => {
+          const cnt = Number(state.nabeCounts[it.key]) || 0;
+          if (cnt > 0) {
+            const subKcal = Math.round(it.kcal * cnt * mult);
+            const subP = Math.round(it.p * cnt * mult * 10) / 10;
+            const subF = Math.round(it.f * cnt * mult * 10) / 10;
+            const subC = Math.round(it.c * cnt * mult * 10) / 10;
+            const subFiber = Math.round(it.fiber * cnt * mult * 10) / 10;
+            nKcal += subKcal;
+            nP += subP;
+            nF += subF;
+            nC += subC;
+            nFiber += subFiber;
+            const shortName = it.name.split('(')[0];
+            const lbl = cnt > 1 ? `${shortName}×${cnt}` : shortName;
+            pickedLabels.push(lbl);
+            breakdown.push({ name: `鍋具材 ${lbl}`, kcal: subKcal, p: subP, f: subF, c: subC, fiber: subFiber });
+          }
+        });
+      });
+
+      if (shimeObj.key !== 'none') {
+        const sKcal = Math.round(shimeObj.kcal * mult);
+        const sP = Math.round(shimeObj.p * mult * 10) / 10;
+        const sF = Math.round(shimeObj.f * mult * 10) / 10;
+        const sC = Math.round(shimeObj.c * mult * 10) / 10;
+        const sFiber = Math.round(shimeObj.fiber * mult * 10) / 10;
+        nKcal += sKcal;
+        nP += sP;
+        nF += sF;
+        nC += sC;
+        nFiber += sFiber;
+        breakdown.push({ name: `〆 ${shimeObj.name}`, kcal: sKcal, p: sP, f: sF, c: sC, fiber: sFiber });
+      }
+
+      $('draftKcal').value = Math.max(0, Math.round(nKcal));
+      $('draftP').value = Math.max(0, Math.round(nP * 10) / 10);
+      $('draftF').value = Math.max(0, Math.round(nF * 10) / 10);
+      $('draftC').value = Math.max(0, Math.round(nC * 10) / 10);
+      $('draftFiber').value = Math.max(0, Math.round(nFiber * 10) / 10);
+      const shimeSuffix = shimeObj.key !== 'none' ? `＋${shimeObj.name}` : '';
+      $('draftName').value =
+        pickedLabels.length > 0
+          ? `${soupObj.name}（${pickedLabels.slice(0, 5).join('・')}${pickedLabels.length > 5 ? '他' : ''}${shimeSuffix}）`
+          : `${soupObj.name}（具材未選択）`;
+      renderDraftBreakdownList(breakdown);
+      renderNabeCustomUi();
+      return;
+    }
+
+    // 焼肉カスタムモード
+    if (state.yakinikuCustomActive) {
+      let yKcal = 0;
+      let yP = 0;
+      let yF = 0;
+      let yC = 0;
+      let yFiber = 0;
+      const pickedLabels = [];
+      const breakdown = [];
+      YAKINIKU_GROUPS.forEach((g) => {
+        g.items.forEach((it) => {
+          const cnt = Number(state.yakinikuCounts[it.key]) || 0;
+          if (cnt > 0) {
+            const subKcal = Math.round(it.kcal * cnt * mult);
+            const subP = Math.round(it.p * cnt * mult * 10) / 10;
+            const subF = Math.round(it.f * cnt * mult * 10) / 10;
+            const subC = Math.round(it.c * cnt * mult * 10) / 10;
+            const subFiber = Math.round(it.fiber * cnt * mult * 10) / 10;
+            yKcal += subKcal;
+            yP += subP;
+            yF += subF;
+            yC += subC;
+            yFiber += subFiber;
+            const lbl = cnt > 1 ? `${it.name}×${cnt}` : it.name;
+            pickedLabels.push(lbl);
+            breakdown.push({ name: `焼肉 ${lbl}`, kcal: subKcal, p: subP, f: subF, c: subC, fiber: subFiber });
+          }
+        });
+      });
+
+      $('draftKcal').value = Math.max(0, Math.round(yKcal));
+      $('draftP').value = Math.max(0, Math.round(yP * 10) / 10);
+      $('draftF').value = Math.max(0, Math.round(yF * 10) / 10);
+      $('draftC').value = Math.max(0, Math.round(yC * 10) / 10);
+      $('draftFiber').value = Math.max(0, Math.round(yFiber * 10) / 10);
+      $('draftName').value =
+        pickedLabels.length > 0
+          ? `焼肉（${pickedLabels.slice(0, 5).join('・')}${pickedLabels.length > 5 ? '他' : ''}）`
+          : '焼肉（部位未選択）';
+      renderDraftBreakdownList(breakdown);
+      renderYakinikuCustomUi();
+      return;
+    }
+
+    // 回転寿司 皿数カウンターモード
+    if (state.sushiCustomActive) {
+      let sKcal = 0;
+      let sP = 0;
+      let sF = 0;
+      let sC = 0;
+      let sFiber = 0;
+      let totalPlates = 0;
+      let sideCount = 0;
+      const pickedLabels = [];
+      const breakdown = [];
+      SUSHI_GROUPS.forEach((g) => {
+        g.items.forEach((it) => {
+          const cnt = Number(state.sushiCounts[it.key]) || 0;
+          if (cnt > 0) {
+            const adj = getSushiItemAdjusted(it);
+            const subKcal = Math.round(adj.kcal * cnt * mult);
+            const subP = Math.round(adj.p * cnt * mult * 10) / 10;
+            const subF = Math.round(adj.f * cnt * mult * 10) / 10;
+            const subC = Math.round(adj.c * cnt * mult * 10) / 10;
+            const subFiber = Math.round(adj.fiber * cnt * mult * 10) / 10;
+            sKcal += subKcal;
+            sP += subP;
+            sF += subF;
+            sC += subC;
+            sFiber += subFiber;
+            if (it.isSushi) totalPlates += cnt;
+            else sideCount += cnt;
+            const lbl = cnt > 1 ? `${it.name}×${cnt}` : it.name;
+            pickedLabels.push(lbl);
+            breakdown.push({
+              name: `${it.isSushi ? '寿司 ' : ''}${lbl}${it.isSushi && state.sushiShari === 'half' ? '(シャリ半)' : ''}`,
+              kcal: subKcal,
+              p: subP,
+              f: subF,
+              c: subC,
+              fiber: subFiber
+            });
+          }
+        });
+      });
+
+      $('draftKcal').value = Math.max(0, Math.round(sKcal));
+      $('draftP').value = Math.max(0, Math.round(sP * 10) / 10);
+      $('draftF').value = Math.max(0, Math.round(sF * 10) / 10);
+      $('draftC').value = Math.max(0, Math.round(sC * 10) / 10);
+      $('draftFiber').value = Math.max(0, Math.round(sFiber * 10) / 10);
+      const shariTag = state.sushiShari === 'half' ? '・シャリハーフ' : '';
+      const countLabel = sideCount > 0 ? `${totalPlates}皿＋サイド${sideCount}` : `${totalPlates}皿`;
+      $('draftName').value =
+        pickedLabels.length > 0
+          ? `回転寿司 ${countLabel}${shariTag}（${pickedLabels.slice(0, 4).join('・')}${pickedLabels.length > 4 ? '他' : ''}）`
+          : '回転寿司（未選択）';
+      renderDraftBreakdownList(breakdown);
+      renderSushiCustomUi();
       return;
     }
 
@@ -1683,6 +2464,55 @@
       state.odenCounts = {};
     }
 
+    const showNabeCustom = !state.editingMealId && !showRamenCustom && !showRiceCustom && !showOdenCustom && isNabeCustomMealName(data.name);
+    state.nabeCustomActive = showNabeCustom;
+    const nabeBox = $('nabeCustomBox');
+    if (nabeBox) nabeBox.classList.toggle('hidden', !showNabeCustom);
+    if (showNabeCustom) {
+      const nm = data.name || '';
+      if (/もつ鍋/.test(nm)) setNabePreset('motsu');
+      else if (/すき焼き/.test(nm)) setNabePreset('sukiyaki');
+      else if (/しゃぶ/.test(nm)) setNabePreset('shabu');
+      else if (/キムチ/.test(nm) && !/寄せ鍋/.test(nm)) setNabePreset('kimchi');
+      else setNabePreset('yose');
+      applyDraftCalculations();
+    } else {
+      state.nabeCounts = {};
+      state.nabeShime = 'none';
+    }
+
+    const showYakinikuCustom =
+      !state.editingMealId && !showRamenCustom && !showRiceCustom && !showOdenCustom && !showNabeCustom && isYakinikuCustomMealName(data.name);
+    state.yakinikuCustomActive = showYakinikuCustom;
+    const yakinikuBox = $('yakinikuCustomBox');
+    if (yakinikuBox) yakinikuBox.classList.toggle('hidden', !showYakinikuCustom);
+    if (showYakinikuCustom) {
+      setYakinikuPreset('classic');
+      applyDraftCalculations();
+    } else {
+      state.yakinikuCounts = {};
+    }
+
+    const showSushiCustom =
+      !state.editingMealId &&
+      !showRamenCustom &&
+      !showRiceCustom &&
+      !showOdenCustom &&
+      !showNabeCustom &&
+      !showYakinikuCustom &&
+      isSushiCounterMealName(data.name);
+    state.sushiCustomActive = showSushiCustom;
+    const sushiBox = $('sushiCustomBox');
+    if (sushiBox) sushiBox.classList.toggle('hidden', !showSushiCustom);
+    if (showSushiCustom) {
+      state.sushiShari = 'normal';
+      setSushiPreset('classic6');
+      applyDraftCalculations();
+    } else {
+      state.sushiCounts = {};
+      state.sushiShari = 'normal';
+    }
+
     // バッジ & タイトル
     const badgeMap = {
       'gemini-vision': '✨ Gemini 写真解析',
@@ -1754,6 +2584,10 @@
     state.draftBase = null;
     state.draftItems = [];
     state.draftFromTray = false;
+    state.odenCustomActive = false;
+    state.nabeCustomActive = false;
+    state.yakinikuCustomActive = false;
+    state.sushiCustomActive = false;
   }
 
   function setAnalyzing(isLoading, title) {
@@ -1928,10 +2762,27 @@
     $('goalModalBackdrop').classList.remove('hidden');
   }
 
+  function updateApiKeyTypeBadge(rawKey) {
+    const badge = $('apiKeyTypeBadge');
+    if (!badge || !NS.AIService || !NS.AIService.detectApiKeyType) return;
+    const info = NS.AIService.detectApiKeyType(rawKey);
+    badge.className = `api-key-type-badge ${info.type}`;
+    if (info.type === 'vertex-express') {
+      badge.textContent = `⏳ ${info.label} — 期限切れ時は下の「切り替え手順」で AIza キーへ移行できます`;
+    } else if (info.type === 'ai-studio') {
+      badge.textContent = `✅ ${info.label}`;
+    } else if (info.type === 'unknown') {
+      badge.textContent = `⚠️ ${info.label}`;
+    } else {
+      badge.textContent = info.label;
+    }
+  }
+
   function openAiModal() {
     const s = NS.Storage.getSettings();
     $('geminiApiKeyInput').value = s.geminiApiKey || '';
-    $('geminiModelSelect').value = s.geminiModel || 'gemini-2.5-flash';
+    $('geminiModelSelect').value = s.geminiModel || 'gemini-3.5-flash-lite';
+    updateApiKeyTypeBadge(s.geminiApiKey || '');
     $('apiTestStatus').classList.add('hidden');
     $('aiModalBackdrop').classList.remove('hidden');
   }
@@ -2585,6 +3436,141 @@
       });
     }
 
+    // 鍋料理カスタム選択
+    if ($('nabeCustomBox')) {
+      $('nabeCustomBox').addEventListener('click', (e) => {
+        const soupBtn = e.target.closest('[data-nabe-soup]');
+        if (soupBtn) {
+          state.nabeSoup = soupBtn.dataset.nabeSoup;
+          applyDraftCalculations();
+          return;
+        }
+        const shimeBtn = e.target.closest('[data-nabe-shime]');
+        if (shimeBtn) {
+          state.nabeShime = shimeBtn.dataset.nabeShime;
+          applyDraftCalculations();
+          return;
+        }
+        const addBtn = e.target.closest('[data-nabe-add]');
+        if (addBtn) {
+          const key = addBtn.dataset.nabeAdd;
+          state.nabeCounts[key] = (Number(state.nabeCounts[key]) || 0) + 1;
+          applyDraftCalculations();
+          return;
+        }
+        const decBtn = e.target.closest('[data-nabe-dec]');
+        if (decBtn) {
+          const key = decBtn.dataset.nabeDec;
+          const next = (Number(state.nabeCounts[key]) || 0) - 1;
+          if (next <= 0) delete state.nabeCounts[key];
+          else state.nabeCounts[key] = next;
+          applyDraftCalculations();
+        }
+      });
+    }
+    if ($('btnNabePresetYose')) {
+      $('btnNabePresetYose').addEventListener('click', () => {
+        setNabePreset('yose');
+        applyDraftCalculations();
+      });
+    }
+    if ($('btnNabePresetKimchi')) {
+      $('btnNabePresetKimchi').addEventListener('click', () => {
+        setNabePreset('kimchi');
+        applyDraftCalculations();
+      });
+    }
+    if ($('btnNabeClear')) {
+      $('btnNabeClear').addEventListener('click', () => {
+        setNabePreset('clear');
+        applyDraftCalculations();
+      });
+    }
+
+    // 焼肉カスタム選択
+    if ($('yakinikuCustomBox')) {
+      $('yakinikuCustomBox').addEventListener('click', (e) => {
+        const addBtn = e.target.closest('[data-yakiniku-add]');
+        if (addBtn) {
+          const key = addBtn.dataset.yakinikuAdd;
+          state.yakinikuCounts[key] = (Number(state.yakinikuCounts[key]) || 0) + 1;
+          applyDraftCalculations();
+          return;
+        }
+        const decBtn = e.target.closest('[data-yakiniku-dec]');
+        if (decBtn) {
+          const key = decBtn.dataset.yakinikuDec;
+          const next = (Number(state.yakinikuCounts[key]) || 0) - 1;
+          if (next <= 0) delete state.yakinikuCounts[key];
+          else state.yakinikuCounts[key] = next;
+          applyDraftCalculations();
+        }
+      });
+    }
+    if ($('btnYakinikuPresetClassic')) {
+      $('btnYakinikuPresetClassic').addEventListener('click', () => {
+        setYakinikuPreset('classic');
+        applyDraftCalculations();
+      });
+    }
+    if ($('btnYakinikuPresetLean')) {
+      $('btnYakinikuPresetLean').addEventListener('click', () => {
+        setYakinikuPreset('lean');
+        applyDraftCalculations();
+      });
+    }
+    if ($('btnYakinikuClear')) {
+      $('btnYakinikuClear').addEventListener('click', () => {
+        setYakinikuPreset('clear');
+        applyDraftCalculations();
+      });
+    }
+
+    // 回転寿司 皿数カウンター
+    if ($('sushiCustomBox')) {
+      $('sushiCustomBox').addEventListener('click', (e) => {
+        const shariBtn = e.target.closest('[data-sushi-shari]');
+        if (shariBtn) {
+          state.sushiShari = shariBtn.dataset.sushiShari === 'half' ? 'half' : 'normal';
+          applyDraftCalculations();
+          return;
+        }
+        const addBtn = e.target.closest('[data-sushi-add]');
+        if (addBtn) {
+          const key = addBtn.dataset.sushiAdd;
+          state.sushiCounts[key] = (Number(state.sushiCounts[key]) || 0) + 1;
+          applyDraftCalculations();
+          return;
+        }
+        const decBtn = e.target.closest('[data-sushi-dec]');
+        if (decBtn) {
+          const key = decBtn.dataset.sushiDec;
+          const next = (Number(state.sushiCounts[key]) || 0) - 1;
+          if (next <= 0) delete state.sushiCounts[key];
+          else state.sushiCounts[key] = next;
+          applyDraftCalculations();
+        }
+      });
+    }
+    if ($('btnSushiPreset6')) {
+      $('btnSushiPreset6').addEventListener('click', () => {
+        setSushiPreset('classic6');
+        applyDraftCalculations();
+      });
+    }
+    if ($('btnSushiPresetLean')) {
+      $('btnSushiPresetLean').addEventListener('click', () => {
+        setSushiPreset('lean5');
+        applyDraftCalculations();
+      });
+    }
+    if ($('btnSushiClear')) {
+      $('btnSushiClear').addEventListener('click', () => {
+        setSushiPreset('clear');
+        applyDraftCalculations();
+      });
+    }
+
     $('btnCancelDraft').addEventListener('click', closeDraft);
 
     // ドラフト保存（記録追加 or 編集更新）
@@ -3098,6 +4084,78 @@
       renderAll();
     });
 
+    // 体重記録・推移グラフ操作
+    function adjustWeightInput(delta) {
+      const input = $('weightInput');
+      if (!input) return;
+      const profile = NS.Storage.getProfile();
+      const all = NS.Storage.getAllWeights();
+      const latest = all.length > 0 ? all[all.length - 1].weight : profile.weight || 56;
+      const cur = Number(input.value) || latest;
+      const next = Math.min(300, Math.max(15, Math.round((cur + delta) * 10) / 10));
+      input.value = next.toFixed(1);
+    }
+
+    if ($('btnWeightMinus')) {
+      $('btnWeightMinus').addEventListener('click', () => adjustWeightInput(-0.1));
+    }
+    if ($('btnWeightPlus')) {
+      $('btnWeightPlus').addEventListener('click', () => adjustWeightInput(0.1));
+    }
+
+    if ($('weightLogForm')) {
+      $('weightLogForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const wVal = Number($('weightInput').value);
+        const fatVal = $('bodyFatInput') ? $('bodyFatInput').value.trim() : '';
+        try {
+          const { record, updated } = NS.Storage.upsertWeight(state.selectedDate, {
+            weight: wVal,
+            bodyFat: fatVal === '' ? null : Number(fatVal)
+          });
+          if (document.activeElement) document.activeElement.blur();
+          renderAll();
+          showToast(
+            updated
+              ? `${record.date} の体重を ${record.weight.toFixed(1)}kg に更新しました！`
+              : `${record.date} の体重（${record.weight.toFixed(1)}kg）を記録しました！`,
+            'success'
+          );
+        } catch (err) {
+          showToast(err.message || '体重の保存に失敗しました', 'error');
+        }
+      });
+    }
+
+    if ($('btnDeleteWeight')) {
+      $('btnDeleteWeight').addEventListener('click', () => {
+        if (confirm(`${state.selectedDate} の体重記録を削除しますか？`)) {
+          NS.Storage.deleteWeight(state.selectedDate);
+          renderAll();
+          showToast('体重記録を削除しました');
+        }
+      });
+    }
+
+    if ($('weightRangePills')) {
+      $('weightRangePills').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-weight-range]');
+        if (!btn) return;
+        state.weightRange = btn.dataset.weightRange;
+        renderWeightSection(NS.Storage.getProfile());
+      });
+    }
+
+    const handleWeightDateSelect = (e) => {
+      const target = e.target.closest('[data-weight-date]');
+      if (!target) return;
+      state.selectedDate = target.dataset.weightDate;
+      state.customAiRec = null;
+      renderAll();
+    };
+    if ($('weightChart')) $('weightChart').addEventListener('click', handleWeightDateSelect);
+    if ($('weightRecentList')) $('weightRecentList').addEventListener('click', handleWeightDateSelect);
+
     // モバイル下部ナビ
     document.querySelectorAll('.mobile-nav-btn').forEach((btn) => {
       btn.addEventListener('click', () => setMobileTab(btn.dataset.tab));
@@ -3150,6 +4208,11 @@
 
     // AI連携 & データ管理モーダル
     $('btnAiSettings').addEventListener('click', openAiModal);
+    if ($('geminiApiKeyInput')) {
+      $('geminiApiKeyInput').addEventListener('input', (e) => {
+        updateApiKeyTypeBadge(e.target.value);
+      });
+    }
     $('btnTestGemini').addEventListener('click', async () => {
       const key = $('geminiApiKeyInput').value.trim();
       const model = $('geminiModelSelect').value;
@@ -3210,7 +4273,7 @@
     });
 
     $('btnResetData').addEventListener('click', () => {
-      if (confirm('すべての食事記録とお気に入りを削除しますか？（目標設定とAPIキーは残ります）')) {
+      if (confirm('すべての食事・運動・体重記録とお気に入りを削除しますか？（目標設定とAPIキーは残ります）')) {
         NS.Storage.clearAllData();
         state.customAiRec = null;
         renderAll();

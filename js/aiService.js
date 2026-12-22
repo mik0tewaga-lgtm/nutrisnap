@@ -19,6 +19,39 @@ window.NutriSnap = window.NutriSnap || {};
     }
   }
 
+  /**
+   * Gemini API キーの種別を自動判別（AQ. Express Mode 90日無料枠 / AIza Google AI Studio 通常無料枠）
+   */
+  function detectApiKeyType(apiKey) {
+    const clean = String(apiKey || '').trim();
+    if (!clean) {
+      return {
+        type: 'empty',
+        label: '未設定（デモ＆ローカルDBモード）',
+        isTrial90Days: false
+      };
+    }
+    if (clean.startsWith('AQ.')) {
+      return {
+        type: 'vertex-express',
+        label: 'Vertex AI Express Mode（AQ. / 90日無料お試し枠）',
+        isTrial90Days: true
+      };
+    }
+    if (clean.startsWith('AIza')) {
+      return {
+        type: 'ai-studio',
+        label: 'Google AI Studio（AIza / 通常無料枠）',
+        isTrial90Days: false
+      };
+    }
+    return {
+      type: 'unknown',
+      label: '形式未確認（通常は AQ. または AIza で始まります）',
+      isTrial90Days: false
+    };
+  }
+
   async function callGemini(apiKey, model, parts) {
     const cleanKey = String(apiKey || '').trim();
     const targetModel = model || 'gemini-3.5-flash-lite';
@@ -35,9 +68,11 @@ window.NutriSnap = window.NutriSnap || {};
     const vertexUrl = `https://aiplatform.googleapis.com/v1/publishers/google/models/${encodeURIComponent(targetModel)}:generateContent`;
 
     // AQ. で始まる新形式キー（Vertex AI Express Mode）は aiplatform を優先、AIza キーは generativelanguage を優先し相互フォールバック
-    const endpoints = cleanKey.startsWith('AQ.') ? [vertexUrl, devUrl] : [devUrl, vertexUrl];
+    const isAqKey = cleanKey.startsWith('AQ.');
+    const endpoints = isAqKey ? [vertexUrl, devUrl] : [devUrl, vertexUrl];
 
     let lastErrMsg = '接続に失敗しました';
+    let lastStatus = 0;
     for (let i = 0; i < endpoints.length; i++) {
       const response = await fetch(endpoints[i], {
         method: 'POST',
@@ -57,6 +92,7 @@ window.NutriSnap = window.NutriSnap || {};
         return extractJson(candidateText);
       }
 
+      lastStatus = response.status;
       let errMsg = `HTTP ${response.status}`;
       try {
         const errJson = await response.json();
@@ -73,7 +109,11 @@ window.NutriSnap = window.NutriSnap || {};
       }
     }
 
-    throw new Error(`Gemini API エラー: ${lastErrMsg}`);
+    const migrationHint =
+      isAqKey && (lastStatus === 401 || lastStatus === 403 || lastStatus === 429)
+        ? '（※ AQ. の90日無料枠が終了している場合は、AI設定から Google AI Studio の通常無料枠キー「AIza...」へ切り替えてください）'
+        : '';
+    throw new Error(`Gemini API エラー: ${lastErrMsg}${migrationHint}`);
   }
 
   /**
@@ -793,6 +833,7 @@ ${exerciseSummary}
   }
 
   NS.AIService = {
+    detectApiKeyType,
     parseTextLocally,
     analyzeMealText,
     analyzeMealImage,

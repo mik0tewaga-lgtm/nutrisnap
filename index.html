@@ -715,6 +715,60 @@
                 </div>
               </div>
 
+              <!-- 鍋料理カスタムパネル（鍋・すき焼き・しゃぶしゃぶ選択時のみ自動表示） -->
+              <div class="nabe-custom-box hidden" id="nabeCustomBox">
+                <div class="ramen-custom-header">
+                  <span class="mini-label" style="margin:0; color:#b91c1c;">🍲 鍋料理カスタム（スープ・具材・〆）</span>
+                  <div class="oden-header-actions">
+                    <button type="button" class="text-btn" id="btnNabePresetYose">寄せ鍋定番</button>
+                    <button type="button" class="text-btn" id="btnNabePresetKimchi">キムチ鍋</button>
+                    <button type="button" class="text-btn" id="btnNabeClear">クリア</button>
+                  </div>
+                </div>
+                <div class="nabe-selected-summary" id="nabeSelectedSummary">選択中：--</div>
+                <div class="oden-groups-wrap" id="nabeGroupsWrap">
+                  <!-- JSでスープ・具材・〆チップをレンダリング -->
+                </div>
+              </div>
+
+              <!-- 焼肉カスタムパネル（焼肉選択時のみ自動表示） -->
+              <div class="yakiniku-custom-box hidden" id="yakinikuCustomBox">
+                <div class="ramen-custom-header">
+                  <span class="mini-label" style="margin:0; color:#991b1b;">🥩 焼肉カスタム（部位・サイドをタップで追加）</span>
+                  <div class="oden-header-actions">
+                    <button type="button" class="text-btn" id="btnYakinikuPresetClassic">定番セット</button>
+                    <button type="button" class="text-btn" id="btnYakinikuPresetLean">赤身ヘルシー</button>
+                    <button type="button" class="text-btn" id="btnYakinikuClear">クリア</button>
+                  </div>
+                </div>
+                <div class="yakiniku-selected-summary" id="yakinikuSelectedSummary">選択中：--</div>
+                <div class="oden-groups-wrap" id="yakinikuGroupsWrap">
+                  <!-- JSで部位・サイドチップをレンダリング -->
+                </div>
+              </div>
+
+              <!-- 回転寿司 皿数カウンターパネル（回転寿司選択時のみ自動表示） -->
+              <div class="sushi-custom-box hidden" id="sushiCustomBox">
+                <div class="ramen-custom-header">
+                  <span class="mini-label" style="margin:0; color:#0369a1;">🍣 回転寿司 皿数カウンター（タップで＋1皿）</span>
+                  <div class="oden-header-actions">
+                    <button type="button" class="text-btn" id="btnSushiPreset6">定番6皿</button>
+                    <button type="button" class="text-btn" id="btnSushiPresetLean">低脂質5皿</button>
+                    <button type="button" class="text-btn" id="btnSushiClear">クリア</button>
+                  </div>
+                </div>
+                <div class="sushi-toolbar">
+                  <div class="sushi-shari-toggle" role="group" aria-label="シャリの量">
+                    <button type="button" class="sushi-shari-btn active" data-sushi-shari="normal">標準シャリ</button>
+                    <button type="button" class="sushi-shari-btn" data-sushi-shari="half">シャリハーフ (−35kcal/皿)</button>
+                  </div>
+                </div>
+                <div class="sushi-selected-summary" id="sushiSelectedSummary">選択中：0皿</div>
+                <div class="oden-groups-wrap" id="sushiGroupsWrap">
+                  <!-- JSでネタ別皿数チップをレンダリング -->
+                </div>
+              </div>
+
               <!-- 数値入力グリッド -->
               <div class="nutrient-inputs-grid">
                 <div class="nutrient-field kcal">
@@ -874,6 +928,48 @@
               <!-- JSでレンダリング -->
             </div>
           </section>
+
+          <!-- 体重記録＆体重推移グラフ -->
+          <section class="card weight-card" id="sectionWeight" data-mobile-tab="stats">
+            <div class="card-header weight-card-header">
+              <div>
+                <h2 class="card-title">⚖️ 体重の記録・推移</h2>
+                <p class="card-subtitle" id="weightSummaryLabel">体重を記録すると推移グラフとBMIが表示されます</p>
+              </div>
+              <div class="weight-range-pills" id="weightRangePills" role="group" aria-label="表示期間">
+                <button type="button" class="weight-range-pill active" data-weight-range="14">14日</button>
+                <button type="button" class="weight-range-pill" data-weight-range="30">30日</button>
+                <button type="button" class="weight-range-pill" data-weight-range="all">全期間</button>
+              </div>
+            </div>
+
+            <form class="weight-log-form" id="weightLogForm">
+              <div class="weight-input-group">
+                <label for="weightInput" id="weightDateInputLabel">今日の体重 (kg)</label>
+                <div class="weight-stepper-row">
+                  <button type="button" class="weight-step-btn" id="btnWeightMinus" aria-label="0.1kg減らす">−0.1</button>
+                  <input type="number" id="weightInput" class="text-input weight-num-input" min="15" max="300" step="0.1" placeholder="例: 56.0" required />
+                  <button type="button" class="weight-step-btn" id="btnWeightPlus" aria-label="0.1kg増やす">＋0.1</button>
+                </div>
+              </div>
+              <div class="weight-fat-group">
+                <label for="bodyFatInput">体脂肪率 (%・任意)</label>
+                <input type="number" id="bodyFatInput" class="text-input" min="2" max="70" step="0.1" placeholder="任意" />
+              </div>
+              <div class="weight-form-btns">
+                <button type="submit" class="btn btn-primary btn-sm" id="btnSaveWeight">記録する</button>
+                <button type="button" class="btn btn-danger-ghost btn-sm hidden" id="btnDeleteWeight">削除</button>
+              </div>
+            </form>
+
+            <div class="weight-chart-wrap" id="weightChart">
+              <!-- JSでSVG折れ線グラフをレンダリング -->
+            </div>
+
+            <div class="weight-recent-list" id="weightRecentList">
+              <!-- JSで直近の記録チップをレンダリング -->
+            </div>
+          </section>
         </div>
       </div>
 
@@ -992,6 +1088,7 @@
           <div class="form-field">
             <label for="geminiApiKeyInput">Gemini API キー</label>
             <input type="password" id="geminiApiKeyInput" class="text-input" placeholder="AQ... または AIza...（未入力ならデモモード）" autocomplete="off" />
+            <p class="api-key-type-badge" id="apiKeyTypeBadge">未設定（デモ＆ローカルDBモード）</p>
           </div>
           <div class="form-row" style="margin-top: 10px; align-items: flex-end;">
             <div class="form-field flex-2">
@@ -1005,6 +1102,15 @@
             <button type="button" class="btn btn-secondary" id="btnTestGemini">接続テスト</button>
           </div>
           <p class="api-status-msg hidden" id="apiTestStatus"></p>
+          <details class="api-migration-guide" id="apiMigrationGuide">
+            <summary>🔑 AQ.（90日無料枠）→ AIza（通常無料枠）切り替え手順</summary>
+            <ol class="api-migration-steps">
+              <li><a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio（API Keys）</a>を開き、Googleアカウントでログインします。</li>
+              <li><strong>「APIキーを作成（Create API key）」</strong>から、<code>AIza...</code> で始まる無料枠キーを発行します。</li>
+              <li>上の「Gemini API キー」欄へ <code>AIza...</code> を貼り付けます（エンドポイントは自動切替されます・モデルはそのままでOK）。</li>
+              <li><strong>「接続テスト」→「設定を保存」</strong>を押せば完了です（食事・運動・体重の記録はそのまま保持されます）。</li>
+            </ol>
+          </details>
           <p class="privacy-note">※ APIキーはお使いのブラウザ（localStorage）にのみ保存され、Google Gemini API以外には送信されません。万一に備え、キーにはAPI制限（利用できるAPIの制限や、可能ならHTTPリファラ制限）をかけておくことをおすすめします。</p>
         </div>
 

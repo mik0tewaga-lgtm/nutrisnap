@@ -1,0 +1,422 @@
+#!/usr/bin/env node
+/**
+ * NutriSnap 軽量自動テストスクリプト（外部依存なし・Node.js 標準モジュールのみ）
+ * 実行: node tests/run-tests.js
+ */
+'use strict';
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const ROOT_DIR = path.resolve(__dirname, '..');
+
+function createMockLocalStorage() {
+  const store = new Map();
+  return {
+    getItem(key) {
+      return store.has(key) ? store.get(key) : null;
+    },
+    setItem(key, value) {
+      store.set(String(key), String(value));
+    },
+    removeItem(key) {
+      store.delete(key);
+    },
+    clear() {
+      store.clear();
+    }
+  };
+}
+
+function loadNutriSnapSandbox() {
+  const localStorage = createMockLocalStorage();
+  const sandbox = {
+    console,
+    Date,
+    Math,
+    JSON,
+    Set,
+    Map,
+    Array,
+    Object,
+    String,
+    Number,
+    Boolean,
+    RegExp,
+    Error,
+    Promise,
+    parseInt,
+    parseFloat,
+    isNaN,
+    isFinite,
+    encodeURIComponent,
+    decodeURIComponent,
+    setTimeout,
+    clearTimeout,
+    localStorage,
+    window: null
+  };
+  sandbox.window = sandbox;
+  sandbox.globalThis = sandbox;
+
+  const ctx = vm.createContext(sandbox);
+  const files = [
+    'js/foodDb.js',
+    'js/exerciseDb.js',
+    'js/nutrition.js',
+    'js/storage.js',
+    'js/productSearch.js',
+    'js/aiService.js'
+  ];
+
+  for (const rel of files) {
+    const abs = path.join(ROOT_DIR, rel);
+    const code = fs.readFileSync(abs, 'utf8');
+    vm.runInContext(code, ctx, { filename: rel });
+  }
+
+  return { NS: ctx.window.NutriSnap, localStorage };
+}
+
+let passed = 0;
+let failed = 0;
+
+function test(name, fn) {
+  try {
+    fn();
+    passed += 1;
+    console.log(`  ✅ ${name}`);
+  } catch (err) {
+    failed += 1;
+    console.error(`  ❌ ${name}`);
+    console.error(`     ${err.message}`);
+  }
+}
+
+console.log('🧪 NutriSnap 自動テスト実行中...\n');
+
+// =========================================================
+// 1. foodDb.js 整合性・ルール検証
+// =========================================================
+console.log('[1] foodDb.js 検証');
+const { NS } = loadNutriSnapSandbox();
+
+test('FOOD_DB が 850品以上収録されており、ID重複が0件であること', () => {
+  assert.ok(Array.isArray(NS.FOOD_DB), 'FOOD_DB is array');
+  assert.ok(NS.FOOD_DB.length >= 850, `Expected >=850 items, got ${NS.FOOD_DB.length}`);
+
+  const seen = new Set();
+  const dups = [];
+  for (const item of NS.FOOD_DB) {
+    if (seen.has(item.id)) dups.push(item.id);
+    seen.add(item.id);
+  }
+  assert.deepEqual(dups, [], `Duplicate food IDs found: ${dups.join(', ')}`);
+});
+
+test('FOOD_DB 全品目の必須フィールドと数値妥当性チェック', () => {
+  for (const item of NS.FOOD_DB) {
+    assert.ok(item.id && typeof item.id === 'string', `Invalid id: ${JSON.stringify(item)}`);
+    assert.ok(item.name && typeof item.name === 'string', `Invalid name for ${item.id}`);
+    assert.ok(item.category && typeof item.category === 'string', `Invalid category for ${item.id}`);
+    assert.ok(item.unit && typeof item.unit === 'string', `Invalid unit for ${item.id}`);
+    for (const field of ['kcal', 'p', 'f', 'c']) {
+      assert.ok(
+        typeof item[field] === 'number' && Number.isFinite(item[field]) && item[field] >= 0,
+        `Invalid ${field}=${item[field]} for ${item.id}`
+      );
+    }
+    if (item.fiber !== undefined) {
+      assert.ok(
+        typeof item.fiber === 'number' && Number.isFinite(item.fiber) && item.fiber >= 0,
+        `Invalid fiber=${item.fiber} for ${item.id}`
+      );
+    }
+  }
+});
+
+test('ブランド分離ルール（トップバリュとセブンが混在していないこと）', () => {
+  for (const item of NS.FOOD_DB) {
+    if (item.name.includes('トップバリュ')) {
+      assert.notEqual(item.brand, 'セブン', `トップバリュ品 ${item.id} のブランドがセブンになっています`);
+    }
+    if (item.brand === 'トップバリュ') {
+      assert.ok(!/セブン|7プレミアム/.test(item.name), `トップバリュ品 ${item.id} の名前にセブンが含まれています`);
+    }
+  }
+});
+
+test('食品名に操作説明文が混入していないこと', () => {
+  const forbidden = /1袋は2倍|具材を自由に選ぶ|タップで追加/;
+  for (const item of NS.FOOD_DB) {
+    assert.ok(!forbidden.test(item.name), `食品名に操作説明が含まれています: ${item.id} -> ${item.name}`);
+  }
+});
+
+test('RECOMMENDATIONS のID重複が0件で必須項目が揃っていること', () => {
+  assert.ok(Array.isArray(NS.RECOMMENDATIONS) && NS.RECOMMENDATIONS.length >= 20);
+  const ids = new Set();
+  for (const rec of NS.RECOMMENDATIONS) {
+    assert.ok(!ids.has(rec.id), `Duplicate recommendation id: ${rec.id}`);
+    ids.add(rec.id);
+    assert.ok(rec.name && rec.tag && Number.isFinite(rec.kcal) && rec.kcal > 0);
+  }
+});
+
+// =========================================================
+// 2. exerciseDb.js 検証
+// =========================================================
+console.log('\n[2] exerciseDb.js 検証');
+
+test('EXERCISE_DB が 60種目以上あり、ID重複が0件であること', () => {
+  assert.ok(Array.isArray(NS.EXERCISE_DB) && NS.EXERCISE_DB.length >= 60);
+  const seen = new Set();
+  for (const ex of NS.EXERCISE_DB) {
+    assert.ok(!seen.has(ex.id), `Duplicate exercise id: ${ex.id}`);
+    seen.add(ex.id);
+    assert.ok(ex.mets > 0 && ex.name && ex.category);
+  }
+});
+
+test('METs消費カロリーと歩数換算が妥当に計算されること', () => {
+  const burned = NS.Exercise.calculateBurnedKcal(4.3, 60, 30);
+  assert.ok(burned >= 120 && burned <= 160, `Unexpected burned kcal: ${burned}`);
+
+  const stepsRes = NS.Exercise.calculateStepsBurn(8000, 60, 170);
+  assert.ok(stepsRes.distanceKm > 4 && stepsRes.distanceKm < 8);
+  assert.ok(stepsRes.minutes > 50 && stepsRes.minutes < 110);
+  assert.ok(stepsRes.kcal > 150 && stepsRes.kcal < 400);
+});
+
+// =========================================================
+// 3. nutrition.js 計算検証
+// =========================================================
+console.log('\n[3] nutrition.js 計算検証');
+
+test('Mifflin-St Jeor 目標計算（性別・目的・1200kcal下限）', () => {
+  const maleMaintain = NS.Nutrition.calculateRecommendedTargets({
+    gender: 'male', age: 30, height: 175, weight: 70, activity: 'moderate', goal: 'maintain'
+  });
+  const maleLose = NS.Nutrition.calculateRecommendedTargets({
+    gender: 'male', age: 30, height: 175, weight: 70, activity: 'moderate', goal: 'lose'
+  });
+  const maleGain = NS.Nutrition.calculateRecommendedTargets({
+    gender: 'male', age: 30, height: 175, weight: 70, activity: 'moderate', goal: 'gain'
+  });
+  assert.ok(maleLose.kcal < maleMaintain.kcal && maleMaintain.kcal < maleGain.kcal);
+  assert.equal(maleMaintain.fiber, 21);
+
+  const tinyFemale = NS.Nutrition.calculateRecommendedTargets({
+    gender: 'female', age: 60, height: 145, weight: 38, activity: 'sedentary', goal: 'lose'
+  });
+  assert.ok(tinyFemale.kcal >= 1200, 'Minimum floor 1200kcal enforced');
+  assert.equal(tinyFemale.fiber, 18);
+});
+
+test('summarizeDay の摂取・運動消費・実質カロリーと残量計算', () => {
+  const targets = { kcal: 2000, p: 100, f: 60, c: 250, fiber: 20 };
+  const meals = [
+    { kcal: 500, p: 25, f: 15, c: 65, fiber: 4 },
+    { kcal: 700, p: 30, f: 20, c: 95, fiber: 5 }
+  ];
+  const exercises = [{ kcal: 200, minutes: 30 }];
+
+  const summary = NS.Nutrition.summarizeDay(meals, targets, exercises);
+  assert.equal(summary.consumed.kcal, 1200);
+  assert.equal(summary.burned.kcal, 200);
+  assert.equal(summary.netKcal, 1000);
+  assert.equal(summary.remaining.kcal, 1000);
+  assert.equal(summary.remaining.mealOnlyKcal, 800);
+  assert.equal(summary.remaining.p, 45);
+  assert.equal(summary.isOver, false);
+
+  const overSummary = NS.Nutrition.summarizeDay([{ kcal: 2300, p: 80, f: 90, c: 280, fiber: 10 }], targets, []);
+  assert.equal(overSummary.isOver, true);
+  assert.equal(overSummary.remaining.kcal, -300);
+});
+
+test('getRemainingAllowanceGuide の5段階レベル判定', () => {
+  const targets = { kcal: 2000, p: 100, f: 60, c: 250, fiber: 20 };
+  const mk = (kcal) => NS.Nutrition.getRemainingAllowanceGuide(NS.Nutrition.summarizeDay([{ kcal, p: 30, f: 20, c: 80, fiber: 5 }], targets, []));
+
+  assert.equal(mk(800).level, 'plenty');
+  assert.equal(mk(1300).level, 'moderate');
+  assert.equal(mk(1650).level, 'light');
+  assert.equal(mk(1900).level, 'done');
+  assert.equal(mk(2200).level, 'over');
+});
+
+test('getNextMealRecommendations の1食予算とカテゴリフィルタ', () => {
+  const targets = { kcal: 2000, p: 100, f: 60, c: 250, fiber: 20 };
+  const summary = NS.Nutrition.summarizeDay([{ mealType: 'breakfast', name: 'トースト', kcal: 400, p: 12, f: 10, c: 60, fiber: 2 }], targets, []);
+  const rec = NS.Nutrition.getNextMealRecommendations(summary, { slotOverride: 'lunch', tag: 'コンビニ', limit: 3 });
+
+  assert.equal(rec.nextSlot, 'lunch');
+  assert.ok(rec.idealKcal > 0 && rec.idealKcal <= 680);
+  assert.ok(rec.items.length > 0 && rec.items.length <= 3);
+  assert.ok(rec.items.every((it) => it.tag === 'コンビニ'));
+});
+
+test('getSplitMealRecommendations の昼・夕配分と重複なし選出', () => {
+  const targets = { kcal: 2000, p: 100, f: 60, c: 250, fiber: 20 };
+  const summary = NS.Nutrition.summarizeDay([{ mealType: 'breakfast', name: '朝食', kcal: 400, p: 20, f: 10, c: 55, fiber: 4 }], targets, []);
+  const split = NS.Nutrition.getSplitMealRecommendations(summary, { lunchRatio: 0.45, limitPerSlot: 2 });
+
+  assert.equal(split.lunchBudgetKcal + split.dinnerBudgetKcal, summary.remaining.kcal);
+  assert.equal(split.lunchBudgetKcal, Math.round(1600 * 0.45));
+  assert.equal(split.lunchItems.length, 2);
+  assert.equal(split.dinnerItems.length, 2);
+
+  const lunchIds = new Set(split.lunchItems.map((i) => i.id));
+  for (const d of split.dinnerItems) {
+    assert.ok(!lunchIds.has(d.id), `昼と夕のおすすめが重複しています: ${d.id}`);
+  }
+  assert.ok(split.combo && split.combo.kcal === split.lunchItems[0].kcal + split.dinnerItems[0].kcal);
+});
+
+test('analyzeDayAndAdvise の状態判定（ラーメン塩分注意・記録待ち）', () => {
+  const targets = { kcal: 1900, p: 95, f: 55, c: 240, fiber: 18 };
+  const emptySummary = NS.Nutrition.summarizeDay([], targets, []);
+  const emptyAdvice = NS.Nutrition.analyzeDayAndAdvise(emptySummary, [], []);
+  assert.ok(emptyAdvice.tags.some((t) => t.text.includes('記録待ち')));
+
+  const ramenMeals = [{ mealType: 'lunch', name: '豚骨ラーメン', kcal: 850, p: 32, f: 48, c: 78, fiber: 2 }];
+  const ramenSummary = NS.Nutrition.summarizeDay(ramenMeals, targets, []);
+  const ramenAdvice = NS.Nutrition.analyzeDayAndAdvise(ramenSummary, ramenMeals, []);
+  assert.ok(ramenAdvice.tags.some((t) => t.text.includes('塩分')));
+});
+
+// =========================================================
+// 4. aiService.js 自然文パーサー & APIキー種別判別
+// =========================================================
+console.log('\n[4] aiService.js 検証');
+
+test('parseTextLocally: 複数品目＋数量・倍率の合計計算', () => {
+  const res = NS.AIService.parseTextLocally('鮭おにぎり2個と味噌汁');
+  assert.equal(res.mode, 'local-db');
+  assert.equal(res.items.length, 2);
+  assert.ok(res.items[0].name.includes('×2'), `Expected ×2 in ${res.items[0].name}`);
+  assert.equal(res.kcal, res.items[0].kcal + res.items[1].kcal);
+
+  const half = NS.AIService.parseTextLocally('サラダチキン半分');
+  assert.equal(half.mode, 'local-db');
+  assert.ok(half.items[0].name.includes('×0.5'));
+});
+
+test('parseTextLocally: smartSplitTo が「とんこつ」「トマト」「ポテト」を誤分割しないこと', () => {
+  const tonkotsu = NS.AIService.parseTextLocally('とんこつラーメン');
+  assert.equal(tonkotsu.mode, 'local-db');
+  assert.equal(tonkotsu.items.length, 1);
+
+  const tomato = NS.AIService.parseTextLocally('トマト');
+  assert.equal(tomato.mode, 'local-db');
+  assert.equal(tomato.items.length, 1);
+
+  const potato = NS.AIService.parseTextLocally('ポテトチップス');
+  assert.equal(potato.mode, 'local-db');
+  assert.equal(potato.items.length, 1);
+});
+
+test('parseTextLocally: 未登録料理は標準推定フォールバックを返すこと', () => {
+  const unknown = NS.AIService.parseTextLocally('宇宙人スペシャル謎定食XYZ');
+  assert.equal(unknown.mode, 'local-estimate');
+  assert.equal(unknown.kcal, 380);
+});
+
+test('detectApiKeyType: AQ. / AIza / 空 / 不明キーの正確な自動判別', () => {
+  assert.equal(NS.AIService.detectApiKeyType('').type, 'empty');
+  assert.equal(NS.AIService.detectApiKeyType('AQ.Ab8RN6SampleKey').type, 'vertex-express');
+  assert.equal(NS.AIService.detectApiKeyType('AQ.Ab8RN6SampleKey').isTrial90Days, true);
+  assert.equal(NS.AIService.detectApiKeyType('AIzaSySampleStudioKey123').type, 'ai-studio');
+  assert.equal(NS.AIService.detectApiKeyType('AIzaSySampleStudioKey123').isTrial90Days, false);
+  assert.equal(NS.AIService.detectApiKeyType('random-string').type, 'unknown');
+});
+
+// =========================================================
+// 5. storage.js CRUD・体重記録・サニタイズ検証
+// =========================================================
+console.log('\n[5] storage.js 検証');
+
+test('食事・運動・体重の保存/取得/削除とプロフィール体重同期', () => {
+  const { NS: S } = loadNutriSnapSandbox();
+  const meal = S.Storage.addMeal({ date: '2026-12-20', mealType: 'lunch', name: '焼き鮭定食', kcal: 615, p: 32, f: 18, c: 78, fiber: 4 });
+  assert.equal(S.Storage.getMealsByDate('2026-12-20').length, 1);
+  S.Storage.deleteMeal(meal.id);
+  assert.equal(S.Storage.getMealsByDate('2026-12-20').length, 0);
+
+  S.Storage.upsertWeight('2026-12-19', { weight: 57.2, bodyFat: 24.5 });
+  S.Storage.upsertWeight('2026-12-20', { weight: 56.8, bodyFat: 24.1 });
+  const allW = S.Storage.getAllWeights();
+  assert.equal(allW.length, 2);
+  assert.equal(allW[1].weight, 56.8);
+  assert.equal(S.Storage.getProfile().weight, 56.8, '最新体重がプロフィール体重に同期されること');
+
+  S.Storage.deleteWeight('2026-12-19');
+  assert.equal(S.Storage.getAllWeights().length, 1);
+});
+
+test('exportAllData / importAllData のラウンドトリップと不正値サニタイズ', () => {
+  const { NS: S } = loadNutriSnapSandbox();
+  S.Storage.addMeal({ date: '2026-12-21', mealType: 'dinner', name: '寄せ鍋', kcal: 380, p: 30, f: 12, c: 25, fiber: 6 });
+  S.Storage.upsertWeight('2026-12-21', { weight: 56.4, bodyFat: 23.8 });
+  const json = S.Storage.exportAllData();
+
+  const { NS: S2 } = loadNutriSnapSandbox();
+  S2.Storage.importAllData(json);
+  assert.equal(S2.Storage.getAllMeals().length, 1);
+  assert.equal(S2.Storage.getAllWeights().length, 1);
+  assert.equal(S2.Storage.getAllWeights()[0].weight, 56.4);
+
+  // 不正な値を含むJSONのサニタイズ確認
+  S2.Storage.importAllData(
+    JSON.stringify({
+      meals: [{ id: '<script>bad</script>', date: 'invalid-date', kcal: -999, image: 'https://evil.example/x.png', name: 'テスト' }],
+      weights: [{ date: '2026-12-21', weight: 55.55, bodyFat: 999 }, { date: '2026-12-22', weight: -10 }]
+    })
+  );
+  const importedMeal = S2.Storage.getAllMeals()[0];
+  assert.ok(!importedMeal.id.includes('<script>'), '不正なIDが再生成されること');
+  assert.equal(importedMeal.kcal, 0, '負のカロリーが0にクランプされること');
+  assert.equal(importedMeal.image, null, '外部画像URLが遮断されること');
+
+  const importedWeights = S2.Storage.getAllWeights();
+  assert.equal(importedWeights.length, 1);
+  assert.equal(importedWeights[0].weight, 55.6);
+  assert.equal(importedWeights[0].bodyFat, 70, '体脂肪率の上限クランプ');
+});
+
+test('旧 gemini-2.* モデル設定が gemini-3.5-flash-lite に自動移行されること', () => {
+  const { NS: S, localStorage: ls } = loadNutriSnapSandbox();
+  ls.setItem('nutrisnap_settings_v1', JSON.stringify({ geminiApiKey: 'AIzaTest', geminiModel: 'gemini-2.5-flash' }));
+  assert.equal(S.Storage.getSettings().geminiModel, 'gemini-3.5-flash-lite');
+});
+
+// =========================================================
+// 6. Service Worker (sw.js) チェック
+// =========================================================
+console.log('\n[6] sw.js アセット・キャッシュ整合性検証');
+
+test('sw.js の CACHE_NAME 定義と APP_SHELL 内アセットの実在確認', () => {
+  const swSrc = fs.readFileSync(path.join(ROOT_DIR, 'sw.js'), 'utf8');
+  const cacheMatch = swSrc.match(/const\s+CACHE_NAME\s*=\s*'([^']+)'/);
+  assert.ok(cacheMatch && /^nutrisnap-cache-v\d+$/.test(cacheMatch[1]), 'CACHE_NAME matches nutrisnap-cache-vN');
+
+  const shellMatch = swSrc.match(/const\s+APP_SHELL\s*=\s*\[([\s\S]*?)\];/);
+  assert.ok(shellMatch, 'APP_SHELL array exists');
+  const entries = Array.from(shellMatch[1].matchAll(/'([^']+)'/g)).map((m) => m[1]);
+  assert.ok(entries.length >= 10);
+
+  for (const rel of entries) {
+    if (rel === './') continue;
+    const target = path.join(ROOT_DIR, rel.replace(/^\.\//, ''));
+    assert.ok(fs.existsSync(target), `APP_SHELL asset missing: ${rel}`);
+  }
+});
+
+// 結果サマリー
+console.log(`\n結果: ${passed} passed, ${failed} failed (合計 ${passed + failed} テスト)`);
+if (failed > 0) {
+  process.exit(1);
+}

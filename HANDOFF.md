@@ -4,7 +4,7 @@
 プロジェクトパス: `C:\Users\mik0t\.gemini\antigravity\scratch\nutrisnap`  
 現在の公開URL（GitHub Pages）: `https://mik0tewaga-lgtm.github.io/nutrisnap/`  
 現在のリモートリポジトリ: `https://github.com/mik0tewaga-lgtm/nutrisnap.git`（ブランチ: `main`）  
-現在のキャッシュバージョン: `nutrisnap-cache-v47`（[sw.js](./sw.js)）
+現在のキャッシュバージョン: `nutrisnap-cache-v48`（[sw.js](./sw.js)）
 
 ---
 
@@ -14,7 +14,7 @@
 
 - 技術スタック: Pure HTML5 / CSS3 / Vanilla JavaScript（IIFE + `window.NutriSnap` 名前空間）
 - ビルドツール・外部フレームワーク・バックエンドサーバー: **なし**（`index.html` 直接表示または簡易静的サーバーのみで動作）
-- データ保存先: **完全クライアントサイド（`localStorage`）**。食事記録・運動記録・目標・Gemini APIキーは端末ごとに独立保存されるため、URLを家族と共有してもデータが混ざることはない。
+- データ保存先: **完全クライアントサイド（`localStorage`）**。食事記録・運動記録・体重記録・目標・Gemini APIキーは端末ごとに独立保存されるため、URLを家族と共有してもデータが混ざることはない。
 
 ---
 
@@ -25,21 +25,22 @@ nutrisnap/
 ├── index.html          # アプリ本体マークアップ（2カラムPC / 4タブスマホUI・各種モーダル）
 ├── styles.css          # 全スタイル（レスポンシブ 390px 対応、上部スティッキーモバイルナビ）
 ├── manifest.json       # PWA マニフェスト（スタンドアロン起動・アプリアイコン長押しショートカット）
-├── sw.js               # Service Worker（nutrisnap-cache-v47、HTTPキャッシュ無視のネットワーク優先＋オフラインフォールバック）
+├── sw.js               # Service Worker（nutrisnap-cache-v48、HTTPキャッシュ無視のネットワーク優先＋オフラインフォールバック）
 ├── start-server.ps1    # Windows ローカルプレビュー用 PowerShell HTTPサーバー（既定 http://localhost:8080/）
-├── netlify.toml        # 旧Netlify運用時の設定ファイル（※現在はGitHub Pagesへ移行済み・未削除）
-├── README.md           # 初期作成時の概要（※Netlify記載が残っており更新余地あり）
+├── README.md           # 現行仕様・GitHub Pages公開・Geminiキー切替・テスト実行手順
 ├── HANDOFF.md          # 本ファイル（仕様・構成・未完了タスクまとめ）
 ├── icons/              # PWAアイコン（192px / 512px / maskable 512px）
+├── tests/
+│   └── run-tests.js    # 外部依存なしの軽量自動テスト（node tests/run-tests.js）
 └── js/
-    ├── foodDb.js       # 内蔵食品DB（857品・重複IDなし）＋おすすめ候補（27品）＋デモ写真サンプル
+    ├── foodDb.js       # 内蔵食品DB（860品・重複IDなし）＋おすすめ候補（27品）＋デモ写真サンプル
     ├── exerciseDb.js   # 運動・ストレッチDB（60種目・METs計算・歩数換算・GPX/TCX/CSVパーサー）
     ├── nutrition.js    # Mifflin-St Jeor目標計算・日次サマリー・残量ガイド・1食/昼夕分割おすすめ・食事分析
-    ├── storage.js      # localStorage永続化（食事・運動・プロフィール・設定・お気に入り・マイバーコード・JSONバックアップ）
+    ├── storage.js      # localStorage永続化（食事・運動・体重・プロフィール・設定・お気に入り・マイバーコード・JSONバックアップ）
     ├── productSearch.js# Open Food Facts 公式API検索・JANバーコード照会（スクレイピング禁止方針遵守）
     ├── barcodeScanner.js# カメラによるJANバーコードスキャナー
-    ├── aiService.js    # Gemini API連携（AQ. Express Mode & AIza AI Studio 両対応）・ローカル自然文パーサー
-    └── app.js          # メインUIコントローラ（イベント管理・トレイ・カスタムパネル・グラフ・PWA更新制御）
+    ├── aiService.js    # Gemini API連携（AQ. Express Mode & AIza AI Studio 両対応＋キー種別判別）・ローカル自然文パーサー
+    └── app.js          # メインUIコントローラ（イベント管理・トレイ・カスタムパネル・カロリー/体重グラフ・PWA更新制御）
 ```
 
 ---
@@ -69,11 +70,14 @@ nutrisnap/
   - **🍜 ラーメン専用カスタム**: 麺量・スープ残し（完飲/半分/ほぼ残し）・トッピング追加。二郎系選択時は **麺150g〜500g＆コール（ヤサイ・アブラ・ニンニク・豚）** へ自動切替。
   - **🍚 ごはん・丼・定食カスタム**: ごはん量（小盛/並盛/大盛/特盛）・定番追加（卵・チーズ・味噌汁・サラダ・納豆）。
   - **🍢 おでん具材カスタム**: `おでん（定番5品盛り）` 選択時に22具材（大根・玉子・こんにゃく・もち巾着・牛すじ串・ちくわぶ等）のタップ追加・個数調整・リアルタイム合計計算。
+  - **🍲 鍋料理カスタム**: `寄せ鍋 / キムチ鍋`・`もつ鍋`・`すき焼き`・`豚しゃぶ` 等を選択時にスープ6種・肉魚介/野菜具材15種・〆（雑炊/うどん/ラーメン/餅）を選択可能。
+  - **🥩 焼肉カスタム**: `焼肉（定番盛り合わせ）` 選択時に部位12種＋ごはん・サイド8種のタップ追加・個数調整に対応（定番セット／赤身ヘルシーのプリセット付き）。
+  - **🍣 回転寿司 皿数カウンター**: `回転寿司（定番6皿盛り）` 選択時にネタ・サイド28種の皿数カウント＋**シャリハーフ（-35kcal/皿）**切替に対応。
   - 全体の倍率調整（`0.5倍` / `少なめ` / `1人前` / `1.5倍` / `2倍`）。
 
 ### 3.3 食品データベース収録状況（[js/foodDb.js](./js/foodDb.js)）
-- **`FOOD_DB`: 857品（重複ID: 0）**、`RECOMMENDATIONS`: 27品。
-- 主な網羅ジャンル: コンビニ定番＆パン（セブン/ファミマ/ローソン）、トップバリュ（イオン ※セブンプレミアムとは厳密分離）、ヤマザキパン、冷凍食品（ワンプレート・冷凍海鮮丼・キンレイ等）、アルミ鍋インスタント（五木食品・チルド/冷凍鍋焼）、ラーメン（ジャンル別・ご当地・有名チェーン・山岡家各種・煮干し・和え玉）、回転寿司、おにぎり各種、おでん単品20品、野菜・葉物（グリーンリーフ/クリエリーフ表記対応・サニーレタス等）、海鮮料理・刺身、冷や汁・郷土料理・和風汁物・一般家庭料理・基本食材・調味料・お菓子・アイス・飲料。
+- **`FOOD_DB`: 860品（重複ID: 0）**、`RECOMMENDATIONS`: 27品。
+- 主な網羅ジャンル: コンビニ定番＆パン（セブン/ファミマ/ローソン）、トップバリュ（イオン ※セブンプレミアムとは厳密分離）、ヤマザキパン、冷凍食品（ワンプレート・冷凍海鮮丼・キンレイ等）、アルミ鍋インスタント（五木食品・チルド/冷凍鍋焼）、ラーメン（ジャンル別・ご当地・有名チェーン・山岡家各種・煮干し・和え玉）、回転寿司（定番6皿盛り＋個別ネタ）、焼肉・鍋各種、おにぎり各種、おでん単品20品、野菜・葉物（グリーンリーフ/クリエリーフ表記対応・サニーレタス等）、海鮮料理・刺身、冷や汁・郷土料理・和風汁物・一般家庭料理・基本食材・調味料・お菓子・アイス・飲料。
 - 外部サイトのスクレイピングは一切行わず、日本食品標準成分表ベース・メーカー公表値参考・Open Food Facts公式APIのみ使用。
 
 ### 3.4 運動・ストレッチ記録（[js/exerciseDb.js](./js/exerciseDb.js)）
@@ -90,31 +94,37 @@ nutrisnap/
 - **🍽 次の1食モード**: 時間帯・残り食数に応じた適正1食予算（朝27% / 昼45% / 夕食前間食は上限200kcal / 最後の夕食は92%・上限780kcal目安）でスコアリング。
 - **🌞 昼＋🌙 夕に分割モード**: 残りカロリー＆PFCを `昼45:夕55` / `昼50:夕50` / `昼60:夕40` で配分し、昼2品＋夕2品（重複なし）と組み合わせ合計を表示。ワンタップで該当区分へ直接記録。
 
-### 3.6 Gemini API 連携（[js/aiService.js](./js/aiService.js)）
-- **キー自動判別**:
+### 3.6 体重記録＆体重推移グラフ（[js/storage.js](./js/storage.js), [js/app.js](./js/app.js)）
+- 日別の体重（±0.1kgステッパー対応）および任意の体脂肪率を記録・更新・削除可能（最新日の体重はプロフィール体重へ自動同期）。
+- `14日` / `30日` / `全期間` 切替対応のSVG折れ線グラフ、BMI・前回比表示、直近記録チップ・グラフ点タップによる日付切替に対応。
+
+### 3.7 Gemini API 連携（[js/aiService.js](./js/aiService.js)）
+- **キー自動判別（`detectApiKeyType`）**:
   - `AQ.` で始まるキー（Vertex AI Express Mode・90日間無料お試し枠）→ `https://aiplatform.googleapis.com/v1/publishers/google/models/{model}:generateContent`
-  - `AIza` で始まるキー（Google AI Studio）→ `https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent`
-  - 400/401/403 時は自動フォールバック。
+  - `AIza` で始まるキー（Google AI Studio・通常無料枠）→ `https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent`
+  - 400/401/403 時は自動フォールバック。`AQ.` キー期限切れ系エラー時は `AIza...` 切り替え案内を表示。
+- **アプリ内切り替えガイド**: AI設定モーダル内にライブキー種別バッジと、`AQ.` → `AIza` 切り替え手順（折りたたみ）を搭載。
 - **既定モデル**: `gemini-3.5-flash-lite`（選択可: `gemini-3.5-flash` / `gemini-3.5-pro`）。旧 `gemini-2.*` 保存値からの自動マイグレーション済み。
 - **家族共有**: 4人程度で1つの無料キーを共有可能（普段の検索・計算はAPI非消費）。各端末の「AI設定」で初回1回のみ入力する設計（URLにキーを含めない安全設計）。
 
-### 3.7 永続化・PWA・更新制御（[js/storage.js](./js/storage.js), [sw.js](./sw.js)）
+### 3.8 永続化・PWA・更新制御（[js/storage.js](./js/storage.js), [sw.js](./sw.js)）
 - `localStorage` キー:
-  - `nutrisnap_meals_v1` / `nutrisnap_exercises_v1` / `nutrisnap_profile_v1` / `nutrisnap_settings_v1` / `nutrisnap_favorites_v1` / `nutrisnap_barcodes_v1`
-- JSONバックアップ出力／復元対応（食事・運動・プロフィール・お気に入り・バーコード辞書）。
-- Service Worker (`nutrisnap-cache-v47`): `cache: 'no-cache'` による最新取得、`updateViaCache: 'none'`、`visibilitychange` での更新チェック、`controllerchange` での自動リロード、および設定モーダル内の **「🔄 アプリを最新に更新」** ボタンとフッターの収録食品数表示（`収録食品: 857品`）を搭載。
+  - `nutrisnap_meals_v1` / `nutrisnap_exercises_v1` / `nutrisnap_weights_v1` / `nutrisnap_profile_v1` / `nutrisnap_settings_v1` / `nutrisnap_favorites_v1` / `nutrisnap_barcodes_v1`
+- JSONバックアップ出力／復元対応（v3形式：食事・運動・体重・プロフィール・お気に入り。v1/v2バックアップとの後方互換あり）。
+- Service Worker (`nutrisnap-cache-v48`): `cache: 'no-cache'` による最新取得、`updateViaCache: 'none'`、`visibilitychange` での更新チェック、`controllerchange` での自動リロード、および設定モーダル内の **「🔄 アプリを最新に更新」** ボタンとフッターの収録食品数表示（`収録食品: 860品`）を搭載。
 
 ---
 
 ## 4. 開発・運用ルール（引き継ぎ時の注意点）
 
-1. **キャッシュバンプ必須**: フロントエンドファイル（HTML/CSS/JS）を変更したら、必ず [sw.js](./sw.js) の `CACHE_NAME`（現在 `nutrisnap-cache-v47`）をインクリメントすること。
+1. **キャッシュバンプ必須**: フロントエンドファイル（HTML/CSS/JS）を変更したら、必ず [sw.js](./sw.js) の `CACHE_NAME`（現在 `nutrisnap-cache-v48`）をインクリメントすること。
 2. **機密情報をコミットしない**: APIキー・個人記録をコードやリポジトリに含めないこと。
 3. **ブランド・表記ルール**:
    - `トップバリュ`（イオン）と `セブン / 7プレミアム` は厳密に分離する。
    - 食品名に「〇〇基準」「1袋は2倍」「具材を自由に選ぶ」等の操作説明を混ぜない（自然な食品名＋単位にし、カスタムUIで制御する）。
    - 外部サイトのスクレイピングは行わない。
-4. **GitHub Pages とプライベートリポジトリの制約**:
+4. **自動テスト実行**: 変更後は `node tests/run-tests.js` で食品DB・栄養計算・パーサー・ストレージ・SW整合性を検証すること。
+5. **GitHub Pages とプライベートリポジトリの制約**:
    - GitHub 無料プランでは **GitHub Pages はパブリックリポジトリのみ対応**。
    - 現在のスマホ公開URL（`https://mik0tewaga-lgtm.github.io/nutrisnap/`）を維持したい場合は、公開用リポジトリとは別に引き継ぎ・バックアップ用のプライベートリポジトリを作成するか、プライベートリポジトリ対応のホスティング（Cloudflare Pages 等）へ移行する必要がある。
 
@@ -123,14 +133,13 @@ nutrisnap/
 ## 5. 未完了タスク・今後の改善候補
 
 ### 直近の未反映・確認タスク
-- [ ] **最新ローカル変更のコミット＆プッシュ**: `sw.js` `v45`（PWA更新強化・最新化ボタン）〜 `v46`（おでん22具材カスタム＆単品20品）〜 `v47`（食品名・単位表記整理）および本 `HANDOFF.md` を GitHub へプッシュする。
-- [ ] **リポジトリの公開設定／プライベートリポジトリ方針の確定**:
-  - 公開用（GitHub Pages）を維持しつつプライベートリポジトリへバックアップを置くか、Cloudflare Pages 等へ移行してリポジトリ自体を完全プライベートにするかを決定する。
-- [ ] **スマホ実機での最新反映確認**: プッシュ後、インストール済みPWAを開き直し、画面最下部に `（収録食品: 857品）` が表示されること・おでんカスタム選択が動作することを確認する。
+- [ ] **公開用リポジトリ／ホスティング方針の確定と最新反映**:
+  - 公開用（GitHub Pages）を維持しつつプライベートリポジトリへバックアップを置くか、Cloudflare Pages 等へ移行してリポジトリ自体を完全プライベートにするかを決定し、`v48` を公開先へ反映する。
+- [ ] **スマホ実機での最新反映確認**: 公開反映後、インストール済みPWAを開き直し、画面最下部に `（収録食品: 860品）` が表示されること・おでん/鍋/焼肉/回転寿司カスタム＆体重推移グラフが動作することを確認する。
 
-### メンテナンス・今後の拡張アイデア
-- [ ] **[README.md](./README.md) の最新化**: 旧 Netlify Drop 手順や「約80品目」の記述を、現行の GitHub Pages 運用・857品・運動記録・昼夕分割提案・Gemini 3.5 Flash-Lite 仕様へ更新する。
-- [ ] **不要ファイル整理**: Netlify は既に全プロジェクト削除済みのため、不要であれば [netlify.toml](./netlify.toml) を削除する。
-- [ ] **Gemini API キーの90日切り替え準備**: 現在使用中の `AQ.`（Express Mode）キーが90日で停止した際に備え、Google AI Studio での通常無料枠キー（`AIza...`）発行手順を把握しておく。
-- [ ] **自動テストの導入（任意）**: `nutrition.js` の1食/昼夕分割計算、`aiService.js` の `parseTextLocally`、`foodDb.js` のID重複チェックを自動検証する軽量テストスクリプトの追加。
-- [ ] **カスタムUIのさらなる横展開（任意）**: ユーザー要望に応じて、鍋料理・焼き肉・回転寿司皿数カウンター等のカスタムパネルや、体重推移グラフ機能の追加。
+### メンテナンス・今後の拡張（完了済み）
+- [x] **[README.md](./README.md) の最新化**: GitHub Pages 運用・860品・運動記録・体重グラフ・カスタムUI・昼夕分割提案・Gemini 3.5 Flash-Lite・テスト手順へ更新済み。
+- [x] **不要ファイル整理**: 旧 `netlify.toml` を削除済み。
+- [x] **Gemini API キーの90日切り替え準備**: `detectApiKeyType` 実装、AI設定モーダル内のキー種別表示＆`AQ.` → `AIza` 切り替えガイド追加、期限切れエラー時ヒント追加、README記載済み。
+- [x] **自動テストの導入**: 外部依存なしの [tests/run-tests.js](./tests/run-tests.js) を追加済み（`node tests/run-tests.js`）。
+- [x] **カスタムUIの横展開**: 鍋料理・焼肉・回転寿司皿数カウンター（シャリハーフ対応）および体重記録・SVG体重推移グラフを実装済み。

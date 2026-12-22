@@ -2391,6 +2391,167 @@ html, body {
   background: rgba(0, 0, 0, 0.25);
 }
 
+/* 鍋・焼肉・回転寿司 カスタム選択パネル */
+.nabe-custom-box,
+.yakiniku-custom-box,
+.sushi-custom-box {
+  margin-top: 12px;
+  padding: 12px 13px;
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.nabe-custom-box {
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+}
+
+.yakiniku-custom-box {
+  background: #fff1f2;
+  border: 1px solid #fecdd3;
+}
+
+.sushi-custom-box {
+  background: #f0f9ff;
+  border: 1px solid #bae6fd;
+}
+
+.nabe-selected-summary,
+.yakiniku-selected-summary,
+.sushi-selected-summary {
+  font-size: 0.76rem;
+  font-weight: 700;
+  border-radius: 8px;
+  padding: 6px 9px;
+  line-height: 1.45;
+}
+
+.nabe-selected-summary {
+  color: #991b1b;
+  background: #fee2e2;
+}
+
+.yakiniku-selected-summary {
+  color: #9f1239;
+  background: #ffe4e6;
+}
+
+.sushi-selected-summary {
+  color: #075985;
+  background: #e0f2fe;
+}
+
+.nabe-group-label,
+.yakiniku-group-label,
+.sushi-group-label {
+  font-size: 0.71rem;
+  font-weight: 700;
+}
+
+.nabe-group-label { color: #991b1b; }
+.yakiniku-group-label { color: #9f1239; }
+.sushi-group-label { color: #075985; }
+
+.custom-select-chip {
+  border: 1px solid #fca5a5;
+  background: #ffffff;
+  color: #7f1d1d;
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-family: inherit;
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.14s;
+}
+
+.custom-select-chip.active {
+  background: #dc2626;
+  border-color: #dc2626;
+  color: #ffffff;
+}
+
+.nabe-chip-wrap,
+.yakiniku-chip-wrap,
+.sushi-chip-wrap {
+  display: inline-flex;
+  align-items: stretch;
+  background: #ffffff;
+  border-radius: 999px;
+  overflow: hidden;
+  transition: all 0.14s;
+}
+
+.nabe-chip-wrap { border: 1px solid #fca5a5; }
+.nabe-chip-wrap.active { background: #dc2626; border-color: #dc2626; }
+
+.yakiniku-chip-wrap { border: 1px solid #fda4af; }
+.yakiniku-chip-wrap.active { background: #e11d48; border-color: #e11d48; }
+
+.sushi-chip-wrap { border: 1px solid #7dd3fc; }
+.sushi-chip-wrap.active { background: #0284c7; border-color: #0284c7; }
+
+.nabe-chip-add,
+.yakiniku-chip-add,
+.sushi-chip-add {
+  border: none;
+  background: transparent;
+  padding: 4px 9px;
+  font-family: inherit;
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.nabe-chip-add { color: #7f1d1d; }
+.yakiniku-chip-add { color: #881337; }
+.sushi-chip-add { color: #0c4a6e; }
+
+.nabe-chip-wrap.active .nabe-chip-add,
+.yakiniku-chip-wrap.active .yakiniku-chip-add,
+.sushi-chip-wrap.active .sushi-chip-add {
+  color: #ffffff;
+}
+
+.sushi-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sushi-shari-toggle {
+  display: inline-flex;
+  background: #e0f2fe;
+  border-radius: 999px;
+  padding: 2px;
+  gap: 2px;
+}
+
+.sushi-shari-btn {
+  border: none;
+  background: transparent;
+  color: #075985;
+  font-family: inherit;
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 0.14s;
+}
+
+.sushi-shari-btn.active {
+  background: #0284c7;
+  color: #ffffff;
+}
+
 .nutrient-inputs-grid {
   display: grid;
   grid-template-columns: repeat(5, 1fr);
@@ -3211,6 +3372,226 @@ html, body {
   font-weight: 800;
 }
 
+/* ---------- Weight Card & Line Chart ---------- */
+.weight-card-header {
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.weight-range-pills {
+  display: inline-flex;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 2px;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.weight-range-pill {
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 4px 9px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 0.14s;
+}
+
+.weight-range-pill.active {
+  background: var(--primary);
+  color: #ffffff;
+}
+
+.weight-log-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 10px 12px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  margin-bottom: 12px;
+}
+
+.weight-input-group {
+  flex: 1 1 170px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.weight-input-group label,
+.weight-fat-group label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.weight-stepper-row {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+}
+
+.weight-step-btn {
+  border: 1px solid var(--border);
+  background: #ffffff;
+  color: var(--text);
+  border-radius: 8px;
+  padding: 0 8px;
+  font-family: inherit;
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.weight-step-btn:hover {
+  background: #f1f5f9;
+}
+
+.weight-num-input {
+  text-align: center;
+  font-weight: 700;
+  min-width: 72px;
+}
+
+.weight-fat-group {
+  flex: 0 1 112px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.weight-form-btns {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.weight-chart-wrap {
+  width: 100%;
+}
+
+.weight-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+  overflow: visible;
+}
+
+.weight-grid-line {
+  stroke: #e2e8f0;
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+
+.weight-axis-label {
+  font-size: 10px;
+  fill: #64748b;
+  font-weight: 600;
+}
+
+.weight-line {
+  stroke: var(--primary);
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.weight-dot {
+  fill: #ffffff;
+  stroke: var(--primary);
+  stroke-width: 2.4;
+  transition: r 0.14s;
+}
+
+.weight-dot.selected {
+  fill: var(--primary-dark);
+  stroke: #0f172a;
+  stroke-width: 2.2;
+}
+
+.weight-val-tag {
+  font-size: 10.5px;
+  font-weight: 700;
+  fill: #0f172a;
+}
+
+.weight-empty {
+  padding: 18px 12px;
+  text-align: center;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  background: var(--surface-subtle);
+  border-radius: 10px;
+  border: 1px dashed var(--border);
+}
+
+.weight-recent-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.weight-recent-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: #ffffff;
+  font-family: inherit;
+  font-size: 0.72rem;
+  color: var(--text);
+  cursor: pointer;
+  transition: all 0.14s;
+}
+
+.weight-recent-chip.selected {
+  border-color: var(--primary);
+  background: #ecfdf5;
+}
+
+.weight-chip-date {
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.weight-chip-fat {
+  color: var(--text-secondary);
+  font-size: 0.68rem;
+}
+
+.weight-delta {
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 999px;
+}
+
+.weight-delta.down {
+  background: #dcfce7;
+  color: #15803d;
+}
+
+.weight-delta.up {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+.weight-delta.flat {
+  background: #f1f5f9;
+  color: #64748b;
+}
+
 /* ---------- Modals ---------- */
 .modal-backdrop {
   position: fixed;
@@ -3316,6 +3697,71 @@ html, body {
 
 .api-status-msg.ok { color: var(--primary-dark); }
 .api-status-msg.err { color: var(--danger); }
+
+.api-key-type-badge {
+  margin: 6px 0 0;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  padding: 5px 9px;
+  border-radius: 8px;
+  background: #f1f5f9;
+}
+
+.api-key-type-badge.vertex-express {
+  background: #fffbeb;
+  color: #b45309;
+  border: 1px solid #fde68a;
+}
+
+.api-key-type-badge.ai-studio {
+  background: #ecfdf5;
+  color: #047857;
+  border: 1px solid #a7f3d0;
+}
+
+.api-key-type-badge.unknown {
+  background: #fef2f2;
+  color: #b91c1c;
+  border: 1px solid #fecaca;
+}
+
+.api-migration-guide {
+  margin-top: 10px;
+  background: #ffffff;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 8px 11px;
+  font-size: 0.76rem;
+  color: var(--text-secondary);
+}
+
+.api-migration-guide summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: var(--text);
+  list-style: none;
+}
+
+.api-migration-guide summary::-webkit-details-marker {
+  display: none;
+}
+
+.api-migration-steps {
+  margin: 8px 0 2px;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  line-height: 1.5;
+}
+
+.api-migration-steps code {
+  background: #f1f5f9;
+  padding: 1px 4px;
+  border-radius: 4px;
+  font-size: 0.72rem;
+}
 
 .privacy-note {
   margin: 10px 0 0;
