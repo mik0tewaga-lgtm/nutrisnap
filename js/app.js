@@ -2234,6 +2234,24 @@
         { key: 'fried_onion', name: 'フライドオニオン', kcal: 55, p: 0.6, f: 4.2, c: 4.0, fiber: 0.6 },
         { key: 'ginger_garlic', name: 'おろし生姜/にんにく', kcal: 5, p: 0.2, f: 0.0, c: 1.1, fiber: 0.2 }
       ]
+    },
+    {
+      label: 'パウダー・食物繊維',
+      items: [
+        { key: 'dextrin_5', name: '難消化性デキストリン5g', kcal: 7, p: 0.0, f: 0.0, c: 4.8, fiber: 4.3 },
+        { key: 'dextrin_10', name: '難消化性デキストリン10g', kcal: 14, p: 0.0, f: 0.0, c: 9.6, fiber: 8.5 },
+        { key: 'inulin', name: 'イヌリン5g', kcal: 10, p: 0.0, f: 0.0, c: 4.8, fiber: 4.5 },
+        { key: 'psyllium', name: 'サイリウム4g', kcal: 1, p: 0.0, f: 0.0, c: 3.6, fiber: 3.6 },
+        { key: 'okara_pw', name: 'おからパウダー6g', kcal: 20, p: 1.4, f: 0.8, c: 2.9, fiber: 2.7 },
+        { key: 'aojiru', name: '青汁粉末3g', kcal: 9, p: 0.5, f: 0.1, c: 2.1, fiber: 1.2 },
+        { key: 'collagen', name: 'コラーゲン5g', kcal: 18, p: 4.5, f: 0.0, c: 0.0, fiber: 0.0 },
+        { key: 'skim_milk', name: 'スキムミルク6g', kcal: 21, p: 2.1, f: 0.1, c: 3.1, fiber: 0.0 },
+        { key: 'kinako', name: 'きな粉7g', kcal: 31, p: 2.6, f: 1.7, c: 2.0, fiber: 1.3 },
+        { key: 'cocoa_pw', name: '純ココア6g', kcal: 19, p: 1.2, f: 1.3, c: 2.5, fiber: 1.4 },
+        { key: 'matcha_pw', name: '抹茶パウダー2g', kcal: 6, p: 0.6, f: 0.1, c: 0.8, fiber: 0.8 },
+        { key: 'chiaseed', name: 'チアシード10g', kcal: 49, p: 1.7, f: 3.1, c: 4.2, fiber: 3.4 },
+        { key: 'mct_pw', name: 'MCTパウダー5g', kcal: 35, p: 0.0, f: 3.5, c: 1.2, fiber: 0.3 }
+      ]
     }
   ];
 

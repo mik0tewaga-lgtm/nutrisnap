@@ -378,6 +378,21 @@ test('parseTextLocally: 生卵・定番トッピングの単品認識と「〜�
   assert.ok(NS.FOOD_DB.filter((f) => f.brand === 'トッピング').length >= 25, 'Expected >=25 topping items');
 });
 
+test('parseTextLocally: パウダー類（難消化性デキストリン・イヌリン・おからパウダー等）の収録と合算', () => {
+  const dex = NS.AIService.parseTextLocally('難消化性デキストリン');
+  assert.equal(dex.mode, 'local-db');
+  assert.ok(dex.items[0].name.includes('難消化性デキストリン'), `Expected 難消化性デキストリン, got ${dex.items[0].name}`);
+  assert.ok(dex.fiber >= 4, `Expected fiber >= 4g, got ${dex.fiber}`);
+
+  const combo = NS.AIService.parseTextLocally('味噌汁に難消化性デキストリン');
+  assert.equal(combo.mode, 'local-db');
+  assert.equal(combo.items.length, 2, `Expected 2 items, got ${combo.items.map((i) => i.name).join(' / ')}`);
+  assert.ok(combo.items.some((i) => i.name.includes('味噌汁')));
+  assert.ok(combo.items.some((i) => i.name.includes('難消化性デキストリン')));
+
+  assert.ok(NS.FOOD_DB.filter((f) => f.brand === 'パウダー').length >= 20, 'Expected >=20 powder items');
+});
+
 test('parseTextLocally: 未登録料理は標準推定フォールバックを返すこと', () => {
   const unknown = NS.AIService.parseTextLocally('宇宙人スペシャル謎定食XYZ');
   assert.equal(unknown.mode, 'local-estimate');
