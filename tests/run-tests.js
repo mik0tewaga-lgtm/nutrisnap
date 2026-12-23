@@ -436,6 +436,38 @@ test('parseTextLocally: スーパー市販＆公式ゴディバ（GODIVA）商�
   assert.equal(gcube.kcal, 42);
 });
 
+test('parseTextLocally: アーモンド効果・R-1・LG21・PA-3・ヤクルト・乳酸菌飲料の収録と認識', () => {
+  assert.ok(NS.FOOD_DB.filter((f) => f.name.includes('アーモンド効果')).length >= 7, 'Expected >=7 Almond Koka items');
+  assert.ok(NS.FOOD_DB.filter((f) => /R-1|LG21|PA-3/.test(f.name)).length >= 13, 'Expected >=13 Meiji probio items');
+  assert.ok(NS.FOOD_DB.filter((f) => f.name.includes('ヤクルト') || f.name.includes('Yakult')).length >= 10, 'Expected >=10 Yakult items');
+
+  const akUnsweet = NS.AIService.parseTextLocally('アーモンド効果 砂糖不使用');
+  assert.equal(akUnsweet.mode, 'local-db');
+  assert.equal(akUnsweet.items.length, 1);
+  assert.equal(akUnsweet.kcal, 38);
+  assert.equal(akUnsweet.fiber, 2.9);
+
+  const r1Low = NS.AIService.parseTextLocally('R-1 低糖');
+  assert.equal(r1Low.mode, 'local-db');
+  assert.equal(r1Low.items.length, 1);
+  assert.equal(r1Low.kcal, 49);
+
+  const ykOff = NS.AIService.parseTextLocally('ヤクルト Y1000 糖質オフ');
+  assert.equal(ykOff.mode, 'local-db');
+  assert.equal(ykOff.items.length, 1);
+  assert.equal(ykOff.kcal, 47);
+
+  const pilkul = NS.AIService.parseTextLocally('ピルクル ミラクルケア');
+  assert.equal(pilkul.mode, 'local-db');
+  assert.equal(pilkul.items.length, 1);
+  assert.equal(pilkul.kcal, 27);
+
+  const meneki = NS.AIService.parseTextLocally('おいしい免疫ケア カロリーオフ');
+  assert.equal(meneki.mode, 'local-db');
+  assert.equal(meneki.items.length, 1);
+  assert.equal(meneki.kcal, 22);
+});
+
 test('parseTextLocally: 未登録料理は標準推定フォールバックを返すこと', () => {
   const unknown = NS.AIService.parseTextLocally('宇宙人スペシャル謎定食XYZ');
   assert.equal(unknown.mode, 'local-estimate');
