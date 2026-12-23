@@ -393,6 +393,49 @@ test('parseTextLocally: パウダー類（難消化性デキストリン・イ�
   assert.ok(NS.FOOD_DB.filter((f) => f.brand === 'パウダー').length >= 20, 'Expected >=20 powder items');
 });
 
+test('parseTextLocally: スーパー市販＆公式ゴディバ（GODIVA）商品の収録と認識', () => {
+  const godivaItems = NS.FOOD_DB.filter((f) => f.name.includes('ゴディバ'));
+  assert.ok(godivaItems.length >= 40, `Expected >=40 GODIVA items, got ${godivaItems.length}`);
+
+  const chou = NS.AIService.parseTextLocally('ゴディバのシュークリーム');
+  assert.equal(chou.mode, 'local-db');
+  assert.equal(chou.items.length, 1);
+  assert.ok(chou.items[0].name.includes('プレミアムショコラシュークリーム'), `Unexpected match: ${chou.items[0].name}`);
+  assert.equal(chou.kcal, 241);
+
+  const ice = NS.AIService.parseTextLocally('ゴディバ ダークチョコレート 90ml');
+  assert.equal(ice.mode, 'local-db');
+  assert.equal(ice.items.length, 1);
+  assert.ok(ice.items[0].name.includes('ダークチョコレート'), `Unexpected match: ${ice.items[0].name}`);
+  assert.equal(ice.kcal, 201);
+
+  const mp = NS.AIService.parseTextLocally('ゴディバ マスターピース ブリス 3粒');
+  assert.equal(mp.mode, 'local-db');
+  assert.equal(mp.items.length, 1, `Expected 1 item, got ${mp.items.map((i) => i.name).join(' / ')}`);
+  assert.ok(mp.items[0].name.includes('ブリス') && mp.items[0].name.includes('×3'), `Unexpected match: ${mp.items[0].name}`);
+  assert.equal(mp.kcal, 120);
+
+  const chocoDrink = NS.AIService.parseTextLocally('ゴディバ ショコリキサー 宇治抹茶');
+  assert.equal(chocoDrink.mode, 'local-db');
+  assert.equal(chocoDrink.items.length, 1);
+  assert.equal(chocoDrink.kcal, 360);
+
+  const langue = NS.AIService.parseTextLocally('ゴディバ ラングドシャ ダーク 2枚');
+  assert.equal(langue.mode, 'local-db');
+  assert.equal(langue.items.length, 1);
+  assert.equal(langue.kcal, 64);
+
+  const carre = NS.AIService.parseTextLocally('ゴディバ カレ 72%ダーク 2枚');
+  assert.equal(carre.mode, 'local-db');
+  assert.equal(carre.items.length, 1);
+  assert.equal(carre.kcal, 56);
+
+  const gcube = NS.AIService.parseTextLocally('ゴディバ Gキューブ ミルク');
+  assert.equal(gcube.mode, 'local-db');
+  assert.equal(gcube.items.length, 1);
+  assert.equal(gcube.kcal, 42);
+});
+
 test('parseTextLocally: 未登録料理は標準推定フォールバックを返すこと', () => {
   const unknown = NS.AIService.parseTextLocally('宇宙人スペシャル謎定食XYZ');
   assert.equal(unknown.mode, 'local-estimate');

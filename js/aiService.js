@@ -146,7 +146,7 @@ window.NutriSnap = window.NutriSnap || {};
     }
 
     const numMatch = normalized.match(
-      /(\d+(?:\.\d+)?)\s*(?:個|本|杯|枚|切れ|パック|皿|貫|人前|丁|缶|つ|袋|玉|尾|カップ|膳|合)/
+      /(\d+(?:\.\d+)?)\s*(?:個|粒|本|杯|枚|切れ|パック|皿|貫|人前|丁|缶|つ|袋|玉|尾|カップ|膳|合)/
     );
     if (numMatch) {
       const val = parseFloat(numMatch[1]);
@@ -156,7 +156,7 @@ window.NutriSnap = window.NutriSnap || {};
   }
 
   /**
-   * 1セグメントから最も長く一致するDB食品を探す
+   * 1セグメントから最も多く一致するDB食品を探す（重複しない複数キーワード一致を加点）
    */
   function findBestFoodMatch(segment, dbEntries) {
     const normSeg = normalizeForMatch(segment);
@@ -164,22 +164,47 @@ window.NutriSnap = window.NutriSnap || {};
 
     let bestMatch = null;
     let bestScore = 0;
+    let bestCovered = 0;
 
     dbEntries.forEach(({ food, normKeywords }) => {
-      normKeywords.forEach((nkw) => {
-        if (!nkw || nkw.length < 2) return;
-        if (normSeg.includes(nkw)) {
-          // より長いキーワード・完全一致に近いものを優先
-          const score = nkw.length * 10 + (normSeg === nkw ? 5 : 0);
-          if (score > bestScore) {
-            bestMatch = food;
-            bestScore = score;
+      const used = new Array(normSeg.length).fill(false);
+      let covered = 0;
+      let exact = false;
+
+      for (let i = 0; i < normKeywords.length; i++) {
+        const nkw = normKeywords[i];
+        if (!nkw || nkw.length < 2) continue;
+        if (normSeg === nkw) {
+          covered = nkw.length;
+          exact = true;
+          break;
+        }
+        const idx = normSeg.indexOf(nkw);
+        if (idx === -1) continue;
+        let overlaps = false;
+        for (let j = idx; j < idx + nkw.length; j++) {
+          if (used[j]) {
+            overlaps = true;
+            break;
           }
         }
-      });
+        if (!overlaps) {
+          for (let j = idx; j < idx + nkw.length; j++) used[j] = true;
+          covered += nkw.length;
+        }
+      }
+
+      if (covered > 0) {
+        const score = covered * 10 + (exact ? 5 : 0);
+        if (score > bestScore) {
+          bestMatch = food;
+          bestScore = score;
+          bestCovered = covered;
+        }
+      }
     });
 
-    return bestMatch ? { food: bestMatch, score: bestScore } : null;
+    return bestMatch ? { food: bestMatch, score: bestScore, covered: bestCovered } : null;
   }
 
   /**
@@ -235,15 +260,30 @@ window.NutriSnap = window.NutriSnap || {};
       return { food, normKeywords };
     });
 
-    // 句読点・改行・＋・／・スペースで一次分割（直後が数量だけの語は前の語と結合）
-    const roughParts = raw
+    // 句読点・改行・＋・／でまず分割し、スペース区切りは単一商品名として強一致するなら保持する
+    const qtyOnlyRe = /^(?:(?:\d+(?:\.\d+)?)\s*(?:個|粒|本|杯|枚|切れ|パック|皿|貫|人前|丁|缶|つ|袋|玉|尾|カップ|膳|合)|[×xX*]\s*\d+(?:\.\d+)?|半分|ハーフ|少なめ|大盛)$/;
+    const qtyStripRe = /(?:\d+(?:\.\d+)?)\s*(?:個|粒|本|杯|枚|切れ|パック|皿|貫|人前|丁|缶|つ|袋|玉|尾|カップ|膳|合|ml|g)|[×xX*]\s*\d+(?:\.\d+)?|半分|ハーフ|少なめ|大盛/gi;
+    const clauses = raw
       .normalize('NFKC')
-      .split(/[、,，。＋+\n／/]+|\s+/)
+      .split(/[、,，。＋+\n／/]+/)
       .map((s) => s.trim())
       .filter(Boolean);
 
+    const roughParts = [];
+    clauses.forEach((clause) => {
+      const wsParts = clause.split(/\s+/).filter(Boolean);
+      if (wsParts.length >= 2) {
+        const cleaned = normalizeForMatch(clause.replace(qtyStripRe, ''));
+        const wholeHit = cleaned.length >= 4 ? findBestFoodMatch(cleaned, dbEntries) : null;
+        if (wholeHit && wholeHit.covered >= Math.ceil(cleaned.length * 0.75)) {
+          roughParts.push(clause);
+          return;
+        }
+      }
+      wsParts.forEach((p) => roughParts.push(p));
+    });
+
     const mergedParts = [];
-    const qtyOnlyRe = /^(?:(?:\d+(?:\.\d+)?)\s*(?:個|本|杯|枚|切れ|パック|皿|貫|人前|丁|缶|つ|袋|玉|尾|カップ|膳|合)|[×xX*]\s*\d+(?:\.\d+)?|半分|ハーフ|少なめ|大盛)$/;
     roughParts.forEach((part) => {
       if (mergedParts.length > 0 && qtyOnlyRe.test(part)) {
         mergedParts[mergedParts.length - 1] += ' ' + part;
@@ -252,7 +292,7 @@ window.NutriSnap = window.NutriSnap || {};
       }
     });
 
-    // 安全な「と」分割を適用
+    // 安全な「と」「に」分割を適用
     const segments = [];
     mergedParts.forEach((part) => {
       smartSplitTo(part, dbEntries).forEach((s) => segments.push(s));
