@@ -348,18 +348,34 @@ test('parseTextLocally: 複数品目＋数量・倍率の合計計算', () => {
   assert.ok(half.items[0].name.includes('×0.5'));
 });
 
-test('parseTextLocally: smartSplitTo が「とんこつ」「トマト」「ポテト」を誤分割しないこと', () => {
-  const tonkotsu = NS.AIService.parseTextLocally('とんこつラーメン');
-  assert.equal(tonkotsu.mode, 'local-db');
-  assert.equal(tonkotsu.items.length, 1);
+test('parseTextLocally: smartSplitTo が「とんこつ」「トマト」「ポテト」「おにぎり」「にんにく」「うに軍艦」を誤分割しないこと', () => {
+  for (const word of ['とんこつラーメン', 'トマト', 'ポテトチップス', '鮭おにぎり', 'うに軍艦', 'おろしにんにく']) {
+    const hit = NS.AIService.parseTextLocally(word);
+    assert.equal(hit.mode, 'local-db', `${word} should match local-db`);
+    assert.equal(hit.items.length, 1, `${word} should not split, got ${hit.items.map((i) => i.name).join(' / ')}`);
+  }
+});
 
-  const tomato = NS.AIService.parseTextLocally('トマト');
-  assert.equal(tomato.mode, 'local-db');
-  assert.equal(tomato.items.length, 1);
+test('parseTextLocally: 生卵・定番トッピングの単品認識と「〜に〜」分割合算', () => {
+  const rawEgg = NS.AIService.parseTextLocally('生卵');
+  assert.equal(rawEgg.mode, 'local-db');
+  assert.equal(rawEgg.items.length, 1);
+  assert.ok(rawEgg.items[0].name.includes('生卵'), `Expected 生卵, got ${rawEgg.items[0].name}`);
+  assert.equal(rawEgg.kcal, 76);
 
-  const potato = NS.AIService.parseTextLocally('ポテトチップス');
-  assert.equal(potato.mode, 'local-db');
-  assert.equal(potato.items.length, 1);
+  const gyudonEgg = NS.AIService.parseTextLocally('牛丼に生卵');
+  assert.equal(gyudonEgg.mode, 'local-db');
+  assert.equal(gyudonEgg.items.length, 2, `Expected 2 items for 牛丼に生卵, got ${gyudonEgg.items.map((i) => i.name).join(' / ')}`);
+  assert.ok(gyudonEgg.items.some((i) => i.name.includes('牛丼')));
+  assert.ok(gyudonEgg.items.some((i) => i.name.includes('生卵')));
+
+  const udonTop = NS.AIService.parseTextLocally('かけうどんに温玉と刻みねぎ');
+  assert.equal(udonTop.mode, 'local-db');
+  assert.equal(udonTop.items.length, 3, `Expected 3 items, got ${udonTop.items.map((i) => i.name).join(' / ')}`);
+  assert.ok(udonTop.items.some((i) => i.name.includes('温泉卵')));
+  assert.ok(udonTop.items.some((i) => i.name.includes('刻みねぎ')));
+
+  assert.ok(NS.FOOD_DB.filter((f) => f.brand === 'トッピング').length >= 25, 'Expected >=25 topping items');
 });
 
 test('parseTextLocally: 未登録料理は標準推定フォールバックを返すこと', () => {

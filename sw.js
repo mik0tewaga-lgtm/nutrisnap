@@ -1,7 +1,7 @@
 /**
  * NutriSnap Service Worker — オフライン対応 & 高速起動キャッシュ
  */
-const CACHE_NAME = 'nutrisnap-cache-v49';
+const CACHE_NAME = 'nutrisnap-cache-v50';
 const APP_SHELL = [
   './',
   './index.html',

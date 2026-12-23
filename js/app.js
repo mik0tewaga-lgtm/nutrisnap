@@ -43,6 +43,8 @@
     sushiCustomActive: false,
     sushiCounts: {},
     sushiShari: 'normal',
+    extraToppings: {},
+    draftBaseItems: [],
     draftItems: [],
     draftSource: 'manual',
     draftComment: '',
@@ -2184,6 +2186,126 @@
     });
   }
 
+  // =========================================================
+  // 全食事共通: トッピング・ちょい足しマスター
+  // =========================================================
+  const EXTRA_TOPPING_GROUPS = [
+    {
+      label: '卵・チーズ・たんぱく質',
+      items: [
+        { key: 'raw_egg', name: '生卵', kcal: 76, p: 6.4, f: 5.2, c: 0.2, fiber: 0.0 },
+        { key: 'egg_yolk', name: '卵黄', kcal: 58, p: 2.8, f: 5.3, c: 0.1, fiber: 0.0 },
+        { key: 'onsen_egg', name: '温泉卵', kcal: 76, p: 6.4, f: 5.2, c: 0.2, fiber: 0.0 },
+        { key: 'fried_egg', name: '目玉焼き', kcal: 112, p: 6.4, f: 9.1, c: 0.2, fiber: 0.0 },
+        { key: 'ajitama', name: '味玉', kcal: 82, p: 6.5, f: 5.3, c: 1.8, fiber: 0.0 },
+        { key: 'egg_white', name: '卵白', kcal: 16, p: 3.6, f: 0.0, c: 0.2, fiber: 0.0 },
+        { key: 'cheese', name: 'とろけるチーズ', kcal: 64, p: 4.3, f: 5.1, c: 0.3, fiber: 0.0 },
+        { key: 'natto', name: '納豆', kcal: 102, p: 8.3, f: 4.8, c: 7.4, fiber: 3.4 },
+        { key: 'chashu', name: 'チャーシュー1枚', kcal: 56, p: 4.8, f: 3.9, c: 0.4, fiber: 0.0 },
+        { key: 'bacon', name: 'ベーコン2枚', kcal: 118, p: 3.9, f: 11.2, c: 0.1, fiber: 0.0 }
+      ]
+    },
+    {
+      label: '薬味・海藻・野菜',
+      items: [
+        { key: 'negi', name: '刻みねぎ', kcal: 3, p: 0.2, f: 0.0, c: 0.7, fiber: 0.2 },
+        { key: 'katsuobushi', name: 'かつお節', kcal: 8, p: 1.9, f: 0.1, c: 0.0, fiber: 0.0 },
+        { key: 'nori', name: '焼き海苔3枚', kcal: 17, p: 3.7, f: 0.3, c: 4.0, fiber: 3.2 },
+        { key: 'wakame', name: 'わかめ', kcal: 4, p: 0.4, f: 0.0, c: 1.0, fiber: 0.8 },
+        { key: 'oroshi', name: '大根おろし', kcal: 8, p: 0.2, f: 0.0, c: 2.0, fiber: 0.7 },
+        { key: 'kimchi', name: 'キムチ', kcal: 16, p: 0.9, f: 0.2, c: 3.0, fiber: 1.1 },
+        { key: 'tororo', name: 'とろろ', kcal: 32, p: 1.1, f: 0.1, c: 6.9, fiber: 0.5 },
+        { key: 'menma', name: 'メンマ', kcal: 18, p: 0.6, f: 0.1, c: 4.1, fiber: 1.5 },
+        { key: 'corn', name: 'コーン', kcal: 27, p: 1.0, f: 0.5, c: 5.0, fiber: 0.8 },
+        { key: 'takana', name: '辛子高菜', kcal: 28, p: 0.8, f: 1.5, c: 3.0, fiber: 1.0 },
+        { key: 'beni_shoga', name: '紅生姜', kcal: 5, p: 0.1, f: 0.0, c: 1.1, fiber: 0.2 },
+        { key: 'fukujinzuke', name: '福神漬け', kcal: 26, p: 0.2, f: 0.0, c: 6.4, fiber: 0.4 },
+        { key: 'umeboshi', name: '梅干し', kcal: 5, p: 0.1, f: 0.0, c: 1.4, fiber: 0.5 }
+      ]
+    },
+    {
+      label: 'こってり・追い足し',
+      items: [
+        { key: 'tenkasu', name: '天かす', kcal: 55, p: 0.5, f: 4.5, c: 3.2, fiber: 0.1 },
+        { key: 'mayo', name: 'マヨ大さじ1', kcal: 80, p: 0.2, f: 8.6, c: 0.4, fiber: 0.0 },
+        { key: 'butter', name: '追いバター5g', kcal: 35, p: 0.0, f: 4.1, c: 0.0, fiber: 0.0 },
+        { key: 'sesame', name: 'ごま大さじ1', kcal: 54, p: 1.8, f: 4.9, c: 1.7, fiber: 1.1 },
+        { key: 'rayu', name: 'ラー油小さじ1', kcal: 38, p: 0.2, f: 3.9, c: 0.5, fiber: 0.1 },
+        { key: 'fried_onion', name: 'フライドオニオン', kcal: 55, p: 0.6, f: 4.2, c: 4.0, fiber: 0.6 },
+        { key: 'ginger_garlic', name: 'おろし生姜/にんにく', kcal: 5, p: 0.2, f: 0.0, c: 1.1, fiber: 0.2 }
+      ]
+    }
+  ];
+
+  function resetExtraToppingUi() {
+    state.extraToppings = {};
+    const box = $('extraToppingBox');
+    if (box) box.open = false;
+    renderExtraToppingUi();
+  }
+
+  function renderExtraToppingUi() {
+    const wrap = $('extraToppingGroupsWrap');
+    const selectedEl = $('extraToppingSelected');
+    const badgeEl = $('extraToppingBadge');
+    const clearBtn = $('btnExtraToppingClear');
+    if (!wrap) return;
+
+    const counts = state.extraToppings || {};
+    wrap.innerHTML = EXTRA_TOPPING_GROUPS.map(
+      (g) => `
+      <div class="ramen-custom-group oden-group">
+        <span class="extra-top-group-label">${escapeHtml(g.label)}</span>
+        <div class="ramen-chip-row">
+          ${g.items
+            .map((it) => {
+              const cnt = Number(counts[it.key]) || 0;
+              return `
+                <div class="extra-top-chip-wrap ${cnt > 0 ? 'active' : ''}">
+                  <button type="button" class="extra-top-chip-add" data-extra-top-add="${it.key}" title="タップで追加 (${it.kcal}kcal)">
+                    <span>${escapeHtml(it.name)}</span>
+                    <span class="oden-chip-kcal">+${it.kcal}</span>
+                    ${cnt > 0 ? `<span class="oden-chip-count">×${cnt}</span>` : ''}
+                  </button>
+                  ${cnt > 0 ? `<button type="button" class="oden-chip-dec" data-extra-top-dec="${it.key}" aria-label="${escapeHtml(it.name)}を1つ減らす">－</button>` : ''}
+                </div>
+              `;
+            })
+            .join('')}
+        </div>
+      </div>
+    `
+    ).join('');
+
+    const picked = [];
+    let totalPieces = 0;
+    let totalKcal = 0;
+    EXTRA_TOPPING_GROUPS.forEach((g) => {
+      g.items.forEach((it) => {
+        const cnt = Number(counts[it.key]) || 0;
+        if (cnt > 0) {
+          picked.push(cnt > 1 ? `${it.name}×${cnt}` : it.name);
+          totalPieces += cnt;
+          totalKcal += it.kcal * cnt;
+        }
+      });
+    });
+
+    if (badgeEl) {
+      badgeEl.classList.toggle('hidden', totalPieces === 0);
+      badgeEl.textContent = totalPieces > 0 ? `+${totalPieces}品 (+${totalKcal}kcal)` : '0品';
+    }
+    if (clearBtn) {
+      clearBtn.classList.toggle('hidden', totalPieces === 0);
+    }
+    if (selectedEl) {
+      selectedEl.textContent =
+        picked.length > 0
+          ? `追加中：${picked.join('・')}（合計 +${totalKcal} kcal）`
+          : 'タップで追加（同じものを複数回タップで個数＋1）';
+    }
+  }
+
   function renderDraftBreakdownList(breakdown) {
     state.draftItems = breakdown;
     const itemsBox = $('draftItemsBox');
@@ -2511,6 +2633,30 @@
       });
     }
 
+    // 全食事共通: トッピング・ちょい足し反映
+    const extraCounts = state.extraToppings || {};
+    const extraBreakdown = [];
+    EXTRA_TOPPING_GROUPS.forEach((g) => {
+      g.items.forEach((it) => {
+        const cnt = Number(extraCounts[it.key]) || 0;
+        if (cnt > 0) {
+          const subKcal = Math.round(it.kcal * cnt);
+          const subP = Math.round(it.p * cnt * 10) / 10;
+          const subF = Math.round(it.f * cnt * 10) / 10;
+          const subC = Math.round(it.c * cnt * 10) / 10;
+          const subFiber = Math.round(it.fiber * cnt * 10) / 10;
+          kcal += subKcal;
+          p += subP;
+          f += subF;
+          c += subC;
+          fiber += subFiber;
+          const lbl = cnt > 1 ? `${it.name}×${cnt}` : it.name;
+          tags.push(`＋${lbl}`);
+          extraBreakdown.push({ name: `トッピング ${lbl}`, kcal: subKcal, p: subP, f: subF, c: subC, fiber: subFiber });
+        }
+      });
+    });
+
     $('draftKcal').value = Math.max(0, Math.round(kcal));
     $('draftP').value = Math.max(0, Math.round(p * 10) / 10);
     $('draftF').value = Math.max(0, Math.round(f * 10) / 10);
@@ -2527,6 +2673,10 @@
         $('draftName').value = state.draftBaseName;
       }
     }
+
+    const baseItems = Array.isArray(state.draftBaseItems) ? state.draftBaseItems : [];
+    renderDraftBreakdownList([...baseItems, ...extraBreakdown]);
+    renderExtraToppingUi();
   }
 
   // =========================================================
@@ -2537,7 +2687,8 @@
     state.editingMealId = o.editingMealId || null;
     state.draftFromTray = Boolean(o.fromTray);
     state.draftSource = data.mode || o.source || 'manual';
-    state.draftItems = data.items || [];
+    state.draftBaseItems = Array.isArray(data.items) ? data.items.slice() : [];
+    state.draftItems = state.draftBaseItems.slice();
     state.draftComment = data.comment || '';
     state.draftMult = 1;
     state.draftBaseName = data.name || '';
@@ -2640,6 +2791,11 @@
       state.sushiShari = 'normal';
     }
 
+    const hideExtraToppingBox = showOdenCustom || showNabeCustom || showYakinikuCustom || showSushiCustom;
+    const extraTopBox = $('extraToppingBox');
+    if (extraTopBox) extraTopBox.classList.toggle('hidden', hideExtraToppingBox);
+    resetExtraToppingUi();
+
     // バッジ & タイトル
     const badgeMap = {
       'gemini-vision': '✨ Gemini 写真解析',
@@ -2709,7 +2865,9 @@
     state.editingMealId = null;
     state.pendingBarcode = null;
     state.draftBase = null;
+    state.draftBaseItems = [];
     state.draftItems = [];
+    state.extraToppings = {};
     state.draftFromTray = false;
     state.odenCustomActive = false;
     state.nabeCustomActive = false;
@@ -3695,6 +3853,33 @@
       $('btnSushiClear').addEventListener('click', () => {
         setSushiPreset('clear');
         applyDraftCalculations();
+      });
+    }
+
+    // 全食事共通: トッピング・ちょい足し追加
+    if ($('extraToppingBox')) {
+      $('extraToppingBox').addEventListener('click', (e) => {
+        const clearBtn = e.target.closest('#btnExtraToppingClear');
+        if (clearBtn) {
+          state.extraToppings = {};
+          applyDraftCalculations();
+          return;
+        }
+        const addBtn = e.target.closest('[data-extra-top-add]');
+        if (addBtn) {
+          const key = addBtn.dataset.extraTopAdd;
+          state.extraToppings[key] = (Number(state.extraToppings[key]) || 0) + 1;
+          applyDraftCalculations();
+          return;
+        }
+        const decBtn = e.target.closest('[data-extra-top-dec]');
+        if (decBtn) {
+          const key = decBtn.dataset.extraTopDec;
+          const next = (Number(state.extraToppings[key]) || 0) - 1;
+          if (next <= 0) delete state.extraToppings[key];
+          else state.extraToppings[key] = next;
+          applyDraftCalculations();
+        }
       });
     }
 

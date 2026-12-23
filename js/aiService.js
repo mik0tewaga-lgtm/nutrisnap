@@ -183,11 +183,11 @@ window.NutriSnap = window.NutriSnap || {};
   }
 
   /**
-   * 「〜と〜」を食品名が壊れない場合のみ安全に分割
-   * （「とんこつ」「トマト」「ポテト」「とろサーモン」「チキン南蛮と炊き込みごはん」等を保護）
+   * 「〜と〜」「〜に〜」を食品名が壊れない場合のみ安全に分割
+   * （「とんこつ」「トマト」「ポテト」「とろサーモン」「おにぎり」「にんにく」「うに」等を保護）
    */
   function smartSplitTo(segment, dbEntries) {
-    if (!segment.includes('と')) return [segment];
+    if (!segment.includes('と') && !segment.includes('に')) return [segment];
 
     // そのままの形で長い食品名に完全・強一致するなら分割しない
     const wholeHit = findBestFoodMatch(segment, dbEntries);
@@ -196,17 +196,24 @@ window.NutriSnap = window.NutriSnap || {};
       return [segment];
     }
 
-    // 各「と」の位置で左右に分け、両方とも食品にマッチする場合のみ分割
+    // 助詞「と」「に」の位置で左右に分け、両方とも食品に強くマッチする場合のみ分割
     for (let idx = 1; idx < segment.length - 1; idx++) {
-      if (segment[idx] !== 'と') continue;
+      const ch = segment[idx];
+      if (ch !== 'と' && ch !== 'に') continue;
       const left = segment.slice(0, idx).trim();
       const right = segment.slice(idx + 1).trim();
       if (!left || !right) continue;
       const leftHit = findBestFoodMatch(left, dbEntries);
       const rightHit = findBestFoodMatch(right, dbEntries);
-      if (leftHit && rightHit) {
-        return [...smartSplitTo(left, dbEntries), ...smartSplitTo(right, dbEntries)];
+      if (!leftHit || !rightHit) continue;
+      if (ch === 'に') {
+        const normLeft = normalizeForMatch(left);
+        const normRight = normalizeForMatch(right);
+        // 「に」は単語内に多いため、左右とも最低2文字以上＆強一致（キーワードがセグメントの半分以上を覆う）に限定
+        if (normLeft.length < 2 || normRight.length < 2) continue;
+        if (leftHit.score < normLeft.length * 5 || rightHit.score < normRight.length * 5) continue;
       }
+      return [...smartSplitTo(left, dbEntries), ...smartSplitTo(right, dbEntries)];
     }
 
     return [segment];

@@ -281,6 +281,7 @@
                   <button type="button" class="brand-pill" data-brand="お菓子">🍪 お菓子</button>
                   <button type="button" class="brand-pill" data-brand="飲み物">🥤 飲み物</button>
                   <button type="button" class="brand-pill" data-brand="基本食材">🥬 基本食材</button>
+                  <button type="button" class="brand-pill" data-brand="トッピング">🥚 トッピング</button>
                   <button type="button" class="brand-pill" data-brand="ラーメン">🍜 ラーメン</button>
                   <button type="button" class="brand-pill" data-brand="寿司">🍣 寿司</button>
                   <button type="button" class="brand-pill" data-brand="カップ麺・飲料">カップ麺・飲料</button>
@@ -773,6 +774,23 @@
                   <!-- JSでネタ別皿数チップをレンダリング -->
                 </div>
               </div>
+
+              <!-- 全食事共通: トッピング・ちょい足し追加パネル -->
+              <details class="extra-topping-box" id="extraToppingBox">
+                <summary class="extra-topping-summary">
+                  <span class="extra-topping-title">🥚 トッピング・ちょい足しを追加（生卵・チーズ・ねぎ等）</span>
+                  <span class="extra-topping-badge hidden" id="extraToppingBadge">0品</span>
+                </summary>
+                <div class="extra-topping-body">
+                  <div class="extra-topping-bar">
+                    <span class="extra-topping-selected" id="extraToppingSelected">タップで追加（同じものを複数回タップで個数＋1）</span>
+                    <button type="button" class="text-btn hidden" id="btnExtraToppingClear">クリア</button>
+                  </div>
+                  <div class="oden-groups-wrap" id="extraToppingGroupsWrap">
+                    <!-- JSでトッピングチップをレンダリング -->
+                  </div>
+                </div>
+              </details>
 
               <!-- 数値入力グリッド -->
               <div class="nutrient-inputs-grid">

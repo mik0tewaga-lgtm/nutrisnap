@@ -67,7 +67,7 @@ window.NutriSnap = window.NutriSnap || {};
     { id: 'tonkatsu', name: 'とんかつ（ロース 1枚）', aliases: ['とんかつ', 'トンカツ', 'カツ'], category: 'たんぱく質', unit: '1枚', kcal: 465, p: 24.0, f: 32.0, c: 19.0, fiber: 1.1 },
     { id: 'gyoza_6', name: '焼き餃子（6個）', aliases: ['餃子', 'ぎょうざ'], category: 'たんぱく質', unit: '6個', kcal: 315, p: 12.5, f: 15.0, c: 31.5, fiber: 2.2 },
     { id: 'sashimi_assort', name: 'お刺身盛り合わせ（マグロ・サーモン等）', aliases: ['刺身', 'お刺身', 'マグロ刺身'], category: 'たんぱく質', unit: '1パック', kcal: 165, p: 26.5, f: 5.5, c: 0.5, fiber: 0.0 },
-    { id: 'boiled_egg', name: 'ゆで卵 / 温泉卵', aliases: ['ゆで卵', 'ゆでたまご', '卵', 'たまご', '目玉焼き', '温泉卵'], category: 'たんぱく質', unit: '1個', kcal: 76, p: 6.4, f: 5.2, c: 0.2, fiber: 0.0 },
+    { id: 'boiled_egg', name: 'ゆで卵 / 温泉卵', aliases: ['ゆで卵', 'ゆでたまご', '卵', 'たまご', '目玉焼き', '温泉卵', 'トッピング'], category: 'たんぱく質', unit: '1個', kcal: 76, p: 6.4, f: 5.2, c: 0.2, fiber: 0.0 },
     { id: 'tamagoyaki', name: '卵焼き（2切れ）', aliases: ['卵焼き', 'だし巻き卵', 'スクランブルエッグ'], category: 'たんぱく質', unit: '2切れ', kcal: 130, p: 7.8, f: 8.5, c: 5.2, fiber: 0.0 },
     { id: 'natto', name: '納豆（1パック・タレ込）', aliases: ['納豆', 'なっとう'], category: 'たんぱく質', unit: '1パック', kcal: 102, p: 8.3, f: 4.8, c: 7.4, fiber: 3.4 },
     { id: 'tofu_hiyayakko', name: '冷奴（絹ごし豆腐 150g）', aliases: ['豆腐', '冷奴', 'ひややっこ', '湯豆腐'], category: 'たんぱく質', unit: '1丁(小)', kcal: 88, p: 7.8, f: 4.6, c: 3.5, fiber: 0.6 },
@@ -928,7 +928,38 @@ window.NutriSnap = window.NutriSnap || {};
     { id: 'su_tekka_maki', name: '寿司 鉄火巻き（1皿 6切れ）', aliases: ['寿司', 'すし', '回転寿司', '鉄火巻き', '鉄火巻', '細巻き'], brand: '寿司', category: '外食', unit: '1皿(6切れ)', kcal: 142, p: 7.6, f: 0.8, c: 25.2, fiber: 0.8 },
     { id: 'su_natto_maki', name: '寿司 納豆巻き（1皿 6切れ）', aliases: ['寿司', 'すし', '回転寿司', '納豆巻き', '納豆巻', '細巻き'], brand: '寿司', category: '外食', unit: '1皿(6切れ)', kcal: 148, p: 5.4, f: 2.4, c: 26.5, fiber: 2.0 },
     { id: 'su_inari', name: 'いなり寿司（2個・1皿）', aliases: ['寿司', 'すし', '回転寿司', 'いなり寿司', '稲荷寿司', 'おいなりさん'], brand: '寿司', category: '外食', unit: '2個', kcal: 218, p: 6.2, f: 5.4, c: 36.2, fiber: 0.8 },
-    { id: 'su_chawanmushi', name: '茶碗蒸し（回転寿司・1個）', aliases: ['寿司', '回転寿司', '茶碗蒸し', 'ちゃわんむし'], brand: '寿司', category: '野菜・汁物', unit: '1個', kcal: 105, p: 8.5, f: 4.8, c: 6.4, fiber: 0.4 }
+    { id: 'su_chawanmushi', name: '茶碗蒸し（回転寿司・1個）', aliases: ['寿司', '回転寿司', '茶碗蒸し', 'ちゃわんむし'], brand: '寿司', category: '野菜・汁物', unit: '1個', kcal: 105, p: 8.5, f: 4.8, c: 6.4, fiber: 0.4 },
+
+    // --- 定番トッピング・ちょい足し（卵・薬味・チーズ・海藻・追い足し） ---
+    { id: 'tp_raw_egg', name: '生卵（1個・Mサイズ）', aliases: ['生卵', 'なまたまご', '生たまご', '生玉子', '卵', 'たまご', '玉子', '月見', 'トッピング', 'ちょい足し'], brand: 'トッピング', category: 'たんぱく質', unit: '1個(約50g)', kcal: 76, p: 6.4, f: 5.2, c: 0.2, fiber: 0.0 },
+    { id: 'tp_egg_yolk', name: '卵黄（1個分）', aliases: ['卵黄', 'らんおう', '黄身', 'きみ', '生卵', 'トッピング', 'ちょい足し'], brand: 'トッピング', category: 'たんぱく質', unit: '1個分(約18g)', kcal: 58, p: 2.8, f: 5.3, c: 0.1, fiber: 0.0 },
+    { id: 'tp_egg_white', name: '卵白（1個分）', aliases: ['卵白', 'らんぱく', '白身', 'しろみ', 'トッピング', 'ちょい足し'], brand: 'トッピング', category: 'たんぱく質', unit: '1個分(約32g)', kcal: 16, p: 3.6, f: 0.0, c: 0.2, fiber: 0.0 },
+    { id: 'tp_onsen_egg', name: '温泉卵 / 温玉（1個）', aliases: ['温泉卵', '温玉', 'おんたま', '半熟卵', 'トッピング', 'ちょい足し'], brand: 'トッピング', category: 'たんぱく質', unit: '1個(約50g)', kcal: 76, p: 6.4, f: 5.2, c: 0.2, fiber: 0.0 },
+    { id: 'tp_fried_egg', name: '目玉焼き（1個・油使用）', aliases: ['目玉焼き', 'めだまやき', '卵', 'たまご', 'トッピング', 'ちょい足し'], brand: 'トッピング', category: 'たんぱく質', unit: '1個', kcal: 112, p: 6.4, f: 9.1, c: 0.2, fiber: 0.0 },
+    { id: 'tp_ajitama', name: '味玉 / 半熟煮卵（1個）', aliases: ['味玉', '煮卵', '煮玉子', 'あじたま', '半熟煮卵', 'トッピング', 'ちょい足し'], brand: 'トッピング', category: 'たんぱく質', unit: '1個', kcal: 82, p: 6.5, f: 5.3, c: 1.8, fiber: 0.0 },
+    { id: 'tp_torokeru_cheese', name: 'とろけるチーズ / 追いチーズ（20g）', aliases: ['とろけるチーズ', '追いチーズ', 'チーズトッピング', 'ピザ用チーズ', 'チーズ', 'トッピング', 'ちょい足し'], brand: 'トッピング', category: 'たんぱく質', unit: '20g', kcal: 64, p: 4.3, f: 5.1, c: 0.3, fiber: 0.0 },
+    { id: 'tp_bacon_2', name: 'ベーコン（焼き 2枚・30g）', aliases: ['ベーコン', 'ベーコントッピング', 'トッピング', 'ちょい足し'], brand: 'トッピング', category: 'たんぱく質', unit: '2枚(30g)', kcal: 118, p: 3.9, f: 11.2, c: 0.1, fiber: 0.0 },
+    { id: 'tp_chashu_1', name: 'チャーシュー / 焼豚（1枚・25g）', aliases: ['チャーシュー', '焼豚', '焼き豚', 'トッピング', 'ちょい足し'], brand: 'トッピング', category: 'たんぱく質', unit: '1枚(25g)', kcal: 56, p: 4.8, f: 3.9, c: 0.4, fiber: 0.0 },
+    { id: 'tp_kizami_negi', name: '刻みねぎ / 小ねぎ（10g・適量）', aliases: ['刻みねぎ', 'きざみねぎ', '刻みネギ', '小ねぎ', '青ねぎ', '万能ねぎ', '薬味ねぎ', 'ねぎ', 'ネギ', 'トッピング', 'ちょい足し'], brand: 'トッピング', category: '野菜・汁物', unit: '10g(適量)', kcal: 3, p: 0.2, f: 0.0, c: 0.7, fiber: 0.2 },
+    { id: 'tp_daikon_oroshi', name: '大根おろし（小鉢 50g）', aliases: ['大根おろし', 'おろし', 'だいこんおろし', '鬼おろし', 'トッピング', 'ちょい足し'], brand: 'トッピング', category: '野菜・汁物', unit: '50g', kcal: 8, p: 0.2, f: 0.0, c: 2.0, fiber: 0.7 },
+    { id: 'tp_tenkasu', name: '天かす / 揚げ玉（大さじ1・10g）', aliases: ['天かす', 'てんかす', '揚げ玉', 'あげだま', 'トッピング', 'ちょい足し'], brand: 'トッピング', category: '調味料', unit: '大さじ1(10g)', kcal: 55, p: 0.5, f: 4.5, c: 3.2, fiber: 0.1 },
+    { id: 'tp_katsuobushi', name: 'かつお節 / 花かつお（1パック・2.5g）', aliases: ['かつお節', '鰹節', 'かつおぶし', '花かつお', 'おかか', 'トッピング', 'ちょい足し'], brand: 'トッピング', category: 'たんぱく質', unit: '1パック(2.5g)', kcal: 8, p: 1.9, f: 0.1, c: 0.0, fiber: 0.0 },
+    { id: 'tp_aonori', name: '青のり / きざみのり（1g・適量）', aliases: ['青のり', 'あおのり', 'きざみのり', '刻み海苔', 'もみのり', 'トッピング', 'ちょい足し'], brand: 'トッピング', category: '野菜・汁物', unit: '1g(適量)', kcal: 2, p: 0.4, f: 0.0, c: 0.4, fiber: 0.4 },
+    { id: 'tp_yakinori_3', name: '焼き海苔（3枚）', aliases: ['焼き海苔', '焼のり', 'のり3枚', '海苔3枚', 'のり', '海苔', 'トッピング', 'ちょい足し'], brand: 'トッピング', category: '野菜・汁物', unit: '3枚', kcal: 17, p: 3.7, f: 0.3, c: 4.0, fiber: 3.2 },
+    { id: 'tp_wakame', name: 'わかめ（水戻し 20g）', aliases: ['わかめトッピング', '乾燥わかめ', 'わかめ', 'ワカメ', 'トッピング', 'ちょい足し'], brand: 'トッピング', category: '野菜・汁物', unit: '20g', kcal: 4, p: 0.4, f: 0.0, c: 1.0, fiber: 0.8 },
+    { id: 'tp_beni_shoga', name: '紅生姜 / ガリ（15g）', aliases: ['紅生姜', '紅しょうが', 'べにしょうが', 'ガリ', 'がり', 'トッピング', 'ちょい足し'], brand: 'トッピング', category: '野菜・汁物', unit: '15g', kcal: 5, p: 0.1, f: 0.0, c: 1.1, fiber: 0.2 },
+    { id: 'tp_fukujinzuke', name: '福神漬け / らっきょう（20g）', aliases: ['福神漬け', 'ふくじんづけ', 'らっきょう', 'カレーの福神漬け', 'トッピング', 'ちょい足し'], brand: 'トッピング', category: '野菜・汁物', unit: '20g', kcal: 26, p: 0.2, f: 0.0, c: 6.4, fiber: 0.4 },
+    { id: 'tp_kimchi', name: 'キムチ（小皿・40g）', aliases: ['キムチ', 'きむち', 'キムチトッピング', '白菜キムチ', 'トッピング', 'ちょい足し'], brand: 'トッピング', category: '野菜・汁物', unit: '40g', kcal: 16, p: 0.9, f: 0.2, c: 3.0, fiber: 1.1 },
+    { id: 'tp_tororo', name: 'とろろ（長芋すりおろし 50g）', aliases: ['とろろ', 'トロロ', '山芋', 'やまいも', '長芋おろし', 'トッピング', 'ちょい足し'], brand: 'トッピング', category: '野菜・汁物', unit: '50g', kcal: 32, p: 1.1, f: 0.1, c: 6.9, fiber: 0.5 },
+    { id: 'tp_menma', name: 'メンマ（30g）', aliases: ['メンマ', 'めんま', 'しなちく', '支那竹', 'トッピング', 'ちょい足し'], brand: 'トッピング', category: '野菜・汁物', unit: '30g', kcal: 18, p: 0.6, f: 0.1, c: 4.1, fiber: 1.5 },
+    { id: 'tp_takana', name: '辛子高菜 / 高菜（30g）', aliases: ['辛子高菜', '高菜', 'たかな', 'トッピング', 'ちょい足し'], brand: 'トッピング', category: '野菜・汁物', unit: '30g', kcal: 28, p: 0.8, f: 1.5, c: 3.0, fiber: 1.0 },
+    { id: 'tp_corn_30', name: 'コーン（トッピング・30g）', aliases: ['コーントッピング', 'スイートコーン', 'コーン', 'トッピング', 'ちょい足し'], brand: 'トッピング', category: '野菜・汁物', unit: '30g', kcal: 27, p: 1.0, f: 0.5, c: 5.0, fiber: 0.8 },
+    { id: 'tp_umeboshi', name: '梅干し（1粒・15g）', aliases: ['梅干し', '梅干', 'うめぼし', '梅', 'トッピング', 'ちょい足し'], brand: 'トッピング', category: '野菜・汁物', unit: '1粒(15g)', kcal: 5, p: 0.1, f: 0.0, c: 1.4, fiber: 0.5 },
+    { id: 'tp_grated_ginger_garlic', name: 'おろししょうが / にんにく（小さじ1・5g）', aliases: ['おろししょうが', 'おろし生姜', 'しょうが', 'おろしにんにく', 'にんにく', 'ニンニク', 'トッピング', 'ちょい足し'], brand: 'トッピング', category: '調味料', unit: '小さじ1(5g)', kcal: 5, p: 0.2, f: 0.0, c: 1.1, fiber: 0.2 },
+    { id: 'tp_sesame', name: 'いりごま / すりごま（大さじ1・9g）', aliases: ['いりごま', 'すりごま', 'ごま', '胡麻', '白ごま', '黒ごま', 'トッピング', 'ちょい足し'], brand: 'トッピング', category: '調味料', unit: '大さじ1(9g)', kcal: 54, p: 1.8, f: 4.9, c: 1.7, fiber: 1.1 },
+    { id: 'tp_fried_onion', name: 'フライドオニオン / ガーリックチップ（10g）', aliases: ['フライドオニオン', 'ガーリックチップ', '揚げにんにく', 'クルトン', 'トッピング', 'ちょい足し'], brand: 'トッピング', category: '調味料', unit: '10g', kcal: 55, p: 0.6, f: 4.2, c: 4.0, fiber: 0.6 },
+    { id: 'tp_rayu', name: 'ラー油 / 食べるラー油（小さじ1・5g）', aliases: ['ラー油', '辣油', '食べるラー油', 'らーゆ', 'トッピング', 'ちょい足し'], brand: 'トッピング', category: '調味料', unit: '小さじ1(5g)', kcal: 38, p: 0.2, f: 3.9, c: 0.5, fiber: 0.1 },
+    { id: 'tp_butter_5', name: '追いバター（5g）', aliases: ['追いバター', 'バター5g', '有塩バター', 'トッピング', 'ちょい足し'], brand: 'トッピング', category: '調味料', unit: '5g', kcal: 35, p: 0.0, f: 4.1, c: 0.0, fiber: 0.0 }
   ];
 
   /**
