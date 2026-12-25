@@ -44,6 +44,8 @@
     sushiCounts: {},
     sushiShari: 'normal',
     extraToppings: {},
+    extraToppingTab: 'bread',
+    extraToppingContext: 'all',
     draftBaseItems: [],
     draftItems: [],
     draftSource: 'manual',
@@ -2187,95 +2189,316 @@
   }
 
   // =========================================================
-  // 全食事共通: トッピング・ちょい足しマスター
+  // 全食事共通・自動切替: スマートトッピングトレー
   // =========================================================
-  const EXTRA_TOPPING_GROUPS = [
+  const EXTRA_TOPPING_ITEMS = [
+    // パン・スプレッド・甘味
+    { key: 'nutella', name: 'ヌテラ15g', kcal: 81, p: 0.9, f: 4.6, c: 9.1, fiber: 0.5 },
+    { key: 'choco_spread', name: 'チョコスプレッド15g', kcal: 82, p: 0.7, f: 5.0, c: 8.6, fiber: 0.4 },
+    { key: 'butter', name: '追いバター5g', kcal: 35, p: 0.0, f: 4.1, c: 0.0, fiber: 0.0 },
+    { key: 'butter_10', name: 'バター10g', kcal: 70, p: 0.1, f: 8.1, c: 0.0, fiber: 0.0 },
+    { key: 'margarine_5', name: 'マーガリン5g', kcal: 35, p: 0.0, f: 4.1, c: 0.0, fiber: 0.0 },
+    { key: 'strawberry_jam', name: 'いちごジャム20g', kcal: 50, p: 0.1, f: 0.0, c: 12.6, fiber: 0.2 },
+    { key: 'blueberry_jam', name: 'ブルーベリージャム20g', kcal: 50, p: 0.1, f: 0.0, c: 12.5, fiber: 0.3 },
+    { key: 'jam_half', name: '低カロリージャム20g', kcal: 15, p: 0.1, f: 0.0, c: 8.2, fiber: 0.2 },
+    { key: 'peanut_butter', name: 'ピーナッツバター15g', kcal: 96, p: 3.8, f: 7.8, c: 2.7, fiber: 0.9 },
+    { key: 'honey', name: 'はちみつ21g', kcal: 69, p: 0.1, f: 0.0, c: 17.2, fiber: 0.0 },
+    { key: 'cream_cheese', name: 'クリームチーズ18g', kcal: 56, p: 1.4, f: 5.5, c: 0.4, fiber: 0.0 },
+    { key: 'tsubuan', name: 'つぶあん30g', kcal: 72, p: 1.8, f: 0.2, c: 16.4, fiber: 1.8 },
+    { key: 'maple_syrup', name: 'メープルシロップ20g', kcal: 52, p: 0.0, f: 0.0, c: 13.4, fiber: 0.0 },
+    { key: 'condensed_milk', name: '練乳20g', kcal: 63, p: 1.5, f: 1.7, c: 11.2, fiber: 0.0 },
+    { key: 'whipped_cream', name: 'ホイップクリーム15g', kcal: 51, p: 0.3, f: 4.7, c: 1.9, fiber: 0.0 },
+    { key: 'choco_sauce', name: 'チョコソース10g', kcal: 37, p: 0.5, f: 2.7, c: 3.1, fiber: 0.3 },
+    { key: 'cinnamon', name: 'シナモン1g', kcal: 4, p: 0.0, f: 0.0, c: 0.8, fiber: 0.5 },
+    { key: 'banana_half', name: 'バナナ半分(45g)', kcal: 39, p: 0.5, f: 0.1, c: 10.1, fiber: 0.5 },
+    { key: 'sugar_tsp2', name: '砂糖小さじ2(6g)', kcal: 23, p: 0.0, f: 0.0, c: 6.0, fiber: 0.0 },
+    { key: 'lakanto', name: 'ラカント12g', kcal: 0, p: 0.0, f: 0.0, c: 12.0, fiber: 0.0 },
+
+    // 卵・チーズ・たんぱく質・パン惣菜
+    { key: 'raw_egg', name: '生卵', kcal: 76, p: 6.4, f: 5.2, c: 0.2, fiber: 0.0 },
+    { key: 'egg_yolk', name: '卵黄', kcal: 58, p: 2.8, f: 5.3, c: 0.1, fiber: 0.0 },
+    { key: 'onsen_egg', name: '温泉卵', kcal: 76, p: 6.4, f: 5.2, c: 0.2, fiber: 0.0 },
+    { key: 'fried_egg', name: '目玉焼き', kcal: 112, p: 6.4, f: 9.1, c: 0.2, fiber: 0.0 },
+    { key: 'ajitama', name: '味玉', kcal: 82, p: 6.5, f: 5.3, c: 1.8, fiber: 0.0 },
+    { key: 'egg_white', name: '卵白', kcal: 16, p: 3.6, f: 0.0, c: 0.2, fiber: 0.0 },
+    { key: 'cheese', name: 'とろけるチーズ', kcal: 64, p: 4.3, f: 5.1, c: 0.3, fiber: 0.0 },
+    { key: 'parmesan', name: '粉チーズ6g', kcal: 29, p: 2.6, f: 1.9, c: 0.1, fiber: 0.0 },
+    { key: 'ham', name: 'ロースハム1枚', kcal: 24, p: 2.5, f: 1.5, c: 0.2, fiber: 0.0 },
+    { key: 'bacon', name: 'ベーコン2枚', kcal: 118, p: 3.9, f: 11.2, c: 0.1, fiber: 0.0 },
+    { key: 'tuna_mayo', name: 'ツナマヨ20g', kcal: 54, p: 3.0, f: 4.5, c: 0.3, fiber: 0.0 },
+    { key: 'avocado', name: 'アボカド1/4個', kcal: 62, p: 0.7, f: 6.1, c: 2.7, fiber: 1.9 },
+    { key: 'natto', name: '納豆', kcal: 102, p: 8.3, f: 4.8, c: 7.4, fiber: 3.4 },
+    { key: 'chashu', name: 'チャーシュー1枚', kcal: 56, p: 4.8, f: 3.9, c: 0.4, fiber: 0.0 },
+
+    // ドレッシング・オイル・ナッツ・サラダ
+    { key: 'goma_dress', name: '焙煎ごまドレ15g', kcal: 62, p: 0.4, f: 5.5, c: 2.4, fiber: 0.2 },
+    { key: 'caesar_dress', name: 'シーザードレ15g', kcal: 58, p: 0.4, f: 5.4, c: 1.9, fiber: 0.0 },
+    { key: 'french_dress', name: 'フレンチドレ15g', kcal: 52, p: 0.1, f: 5.2, c: 1.3, fiber: 0.0 },
+    { key: 'nonoil_dress', name: 'ノンオイルドレ15g', kcal: 12, p: 0.5, f: 0.0, c: 2.3, fiber: 0.1 },
+    { key: 'olive_oil', name: 'オリーブオイル12g', kcal: 108, p: 0.0, f: 12.0, c: 0.0, fiber: 0.0 },
+    { key: 'mayo', name: 'マヨ大さじ1', kcal: 80, p: 0.2, f: 8.6, c: 0.4, fiber: 0.0 },
+    { key: 'crouton', name: 'クルトン10g', kcal: 48, p: 1.1, f: 1.6, c: 7.4, fiber: 0.3 },
+    { key: 'mixed_nuts_10', name: '素焼きナッツ10g', kcal: 63, p: 2.0, f: 5.5, c: 1.9, fiber: 0.9 },
+
+    // ドリンク用ミルク割り足し
+    { key: 'milk_50', name: '牛乳50ml', kcal: 32, p: 1.7, f: 1.9, c: 2.4, fiber: 0.0 },
+    { key: 'lowfat_milk_50', name: '低脂肪乳50ml', kcal: 22, p: 1.9, f: 0.5, c: 2.7, fiber: 0.0 },
+    { key: 'soymilk_50', name: '無調整豆乳50ml', kcal: 23, p: 1.8, f: 1.0, c: 1.5, fiber: 0.2 },
+    { key: 'almond_milk_50', name: 'アーモンド効果無糖50ml', kcal: 10, p: 0.3, f: 0.7, c: 0.9, fiber: 0.7 },
+
+    // 薬味・海藻・野菜・こってり追い足し
+    { key: 'negi', name: '刻みねぎ', kcal: 3, p: 0.2, f: 0.0, c: 0.7, fiber: 0.2 },
+    { key: 'katsuobushi', name: 'かつお節', kcal: 8, p: 1.9, f: 0.1, c: 0.0, fiber: 0.0 },
+    { key: 'nori', name: '焼き海苔3枚', kcal: 17, p: 3.7, f: 0.3, c: 4.0, fiber: 3.2 },
+    { key: 'wakame', name: 'わかめ', kcal: 4, p: 0.4, f: 0.0, c: 1.0, fiber: 0.8 },
+    { key: 'oroshi', name: '大根おろし', kcal: 8, p: 0.2, f: 0.0, c: 2.0, fiber: 0.7 },
+    { key: 'kimchi', name: 'キムチ', kcal: 16, p: 0.9, f: 0.2, c: 3.0, fiber: 1.1 },
+    { key: 'tororo', name: 'とろろ', kcal: 32, p: 1.1, f: 0.1, c: 6.9, fiber: 0.5 },
+    { key: 'menma', name: 'メンマ', kcal: 18, p: 0.6, f: 0.1, c: 4.1, fiber: 1.5 },
+    { key: 'corn', name: 'コーン', kcal: 27, p: 1.0, f: 0.5, c: 5.0, fiber: 0.8 },
+    { key: 'takana', name: '辛子高菜', kcal: 28, p: 0.8, f: 1.5, c: 3.0, fiber: 1.0 },
+    { key: 'beni_shoga', name: '紅生姜', kcal: 5, p: 0.1, f: 0.0, c: 1.1, fiber: 0.2 },
+    { key: 'fukujinzuke', name: '福神漬け', kcal: 26, p: 0.2, f: 0.0, c: 6.4, fiber: 0.4 },
+    { key: 'umeboshi', name: '梅干し', kcal: 5, p: 0.1, f: 0.0, c: 1.4, fiber: 0.5 },
+    { key: 'tenkasu', name: '天かす', kcal: 55, p: 0.5, f: 4.5, c: 3.2, fiber: 0.1 },
+    { key: 'sesame', name: 'ごま大さじ1', kcal: 54, p: 1.8, f: 4.9, c: 1.7, fiber: 1.1 },
+    { key: 'rayu', name: 'ラー油小さじ1', kcal: 38, p: 0.2, f: 3.9, c: 0.5, fiber: 0.1 },
+    { key: 'fried_onion', name: 'フライドオニオン', kcal: 55, p: 0.6, f: 4.2, c: 4.0, fiber: 0.6 },
+    { key: 'ginger_garlic', name: 'おろし生姜/にんにく', kcal: 5, p: 0.2, f: 0.0, c: 1.1, fiber: 0.2 },
+
+    // パウダー・食物繊維
+    { key: 'dextrin_5', name: '難消化性デキストリン5g', kcal: 7, p: 0.0, f: 0.0, c: 4.8, fiber: 4.3 },
+    { key: 'dextrin_10', name: '難消化性デキストリン10g', kcal: 14, p: 0.0, f: 0.0, c: 9.6, fiber: 8.5 },
+    { key: 'inulin', name: 'イヌリン5g', kcal: 10, p: 0.0, f: 0.0, c: 4.8, fiber: 4.5 },
+    { key: 'psyllium', name: 'サイリウム4g', kcal: 1, p: 0.0, f: 0.0, c: 3.6, fiber: 3.6 },
+    { key: 'okara_pw', name: 'おからパウダー6g', kcal: 20, p: 1.4, f: 0.8, c: 2.9, fiber: 2.7 },
+    { key: 'aojiru', name: '青汁粉末3g', kcal: 9, p: 0.5, f: 0.1, c: 2.1, fiber: 1.2 },
+    { key: 'collagen', name: 'コラーゲン5g', kcal: 18, p: 4.5, f: 0.0, c: 0.0, fiber: 0.0 },
+    { key: 'skim_milk', name: 'スキムミルク6g', kcal: 21, p: 2.1, f: 0.1, c: 3.1, fiber: 0.0 },
+    { key: 'kinako', name: 'きな粉7g', kcal: 31, p: 2.6, f: 1.7, c: 2.0, fiber: 1.3 },
+    { key: 'cocoa_pw', name: '純ココア6g', kcal: 19, p: 1.2, f: 1.3, c: 2.5, fiber: 1.4 },
+    { key: 'matcha_pw', name: '抹茶パウダー2g', kcal: 6, p: 0.6, f: 0.1, c: 0.8, fiber: 0.8 },
+    { key: 'chiaseed', name: 'チアシード10g', kcal: 49, p: 1.7, f: 3.1, c: 4.2, fiber: 3.4 },
+    { key: 'mct_pw', name: 'MCTパウダー5g', kcal: 35, p: 0.0, f: 3.5, c: 1.2, fiber: 0.3 }
+  ];
+
+  const EXTRA_TOPPING_ITEM_MAP = EXTRA_TOPPING_ITEMS.reduce((acc, it) => {
+    acc[it.key] = it;
+    return acc;
+  }, {});
+
+  const TOPPING_TRAY_TABS = [
     {
-      label: '卵・チーズ・たんぱく質',
-      items: [
-        { key: 'raw_egg', name: '生卵', kcal: 76, p: 6.4, f: 5.2, c: 0.2, fiber: 0.0 },
-        { key: 'egg_yolk', name: '卵黄', kcal: 58, p: 2.8, f: 5.3, c: 0.1, fiber: 0.0 },
-        { key: 'onsen_egg', name: '温泉卵', kcal: 76, p: 6.4, f: 5.2, c: 0.2, fiber: 0.0 },
-        { key: 'fried_egg', name: '目玉焼き', kcal: 112, p: 6.4, f: 9.1, c: 0.2, fiber: 0.0 },
-        { key: 'ajitama', name: '味玉', kcal: 82, p: 6.5, f: 5.3, c: 1.8, fiber: 0.0 },
-        { key: 'egg_white', name: '卵白', kcal: 16, p: 3.6, f: 0.0, c: 0.2, fiber: 0.0 },
-        { key: 'cheese', name: 'とろけるチーズ', kcal: 64, p: 4.3, f: 5.1, c: 0.3, fiber: 0.0 },
-        { key: 'natto', name: '納豆', kcal: 102, p: 8.3, f: 4.8, c: 7.4, fiber: 3.4 },
-        { key: 'chashu', name: 'チャーシュー1枚', kcal: 56, p: 4.8, f: 3.9, c: 0.4, fiber: 0.0 },
-        { key: 'bacon', name: 'ベーコン2枚', kcal: 118, p: 3.9, f: 11.2, c: 0.1, fiber: 0.0 }
+      id: 'bread',
+      label: '🍞 パン・塗る',
+      title: '🍞 パン用トッピングトレー（ヌテラ・バター・ジャム等）',
+      groups: [
+        {
+          label: '塗る・かける（甘い系・定番）',
+          keys: ['nutella', 'choco_spread', 'butter', 'butter_10', 'margarine_5', 'strawberry_jam', 'blueberry_jam', 'jam_half', 'peanut_butter', 'honey', 'cream_cheese', 'tsubuan', 'maple_syrup', 'condensed_milk', 'cinnamon']
+        },
+        {
+          label: 'のせる（食事系・フルーツ）',
+          keys: ['cheese', 'mayo', 'ham', 'bacon', 'fried_egg', 'tuna_mayo', 'avocado', 'banana_half', 'whipped_cream', 'choco_sauce']
+        }
       ]
     },
     {
-      label: '薬味・海藻・野菜',
-      items: [
-        { key: 'negi', name: '刻みねぎ', kcal: 3, p: 0.2, f: 0.0, c: 0.7, fiber: 0.2 },
-        { key: 'katsuobushi', name: 'かつお節', kcal: 8, p: 1.9, f: 0.1, c: 0.0, fiber: 0.0 },
-        { key: 'nori', name: '焼き海苔3枚', kcal: 17, p: 3.7, f: 0.3, c: 4.0, fiber: 3.2 },
-        { key: 'wakame', name: 'わかめ', kcal: 4, p: 0.4, f: 0.0, c: 1.0, fiber: 0.8 },
-        { key: 'oroshi', name: '大根おろし', kcal: 8, p: 0.2, f: 0.0, c: 2.0, fiber: 0.7 },
-        { key: 'kimchi', name: 'キムチ', kcal: 16, p: 0.9, f: 0.2, c: 3.0, fiber: 1.1 },
-        { key: 'tororo', name: 'とろろ', kcal: 32, p: 1.1, f: 0.1, c: 6.9, fiber: 0.5 },
-        { key: 'menma', name: 'メンマ', kcal: 18, p: 0.6, f: 0.1, c: 4.1, fiber: 1.5 },
-        { key: 'corn', name: 'コーン', kcal: 27, p: 1.0, f: 0.5, c: 5.0, fiber: 0.8 },
-        { key: 'takana', name: '辛子高菜', kcal: 28, p: 0.8, f: 1.5, c: 3.0, fiber: 1.0 },
-        { key: 'beni_shoga', name: '紅生姜', kcal: 5, p: 0.1, f: 0.0, c: 1.1, fiber: 0.2 },
-        { key: 'fukujinzuke', name: '福神漬け', kcal: 26, p: 0.2, f: 0.0, c: 6.4, fiber: 0.4 },
-        { key: 'umeboshi', name: '梅干し', kcal: 5, p: 0.1, f: 0.0, c: 1.4, fiber: 0.5 }
+      id: 'salad',
+      label: '🥗 サラダ・ドレ',
+      title: '🥗 サラダ用トッピングトレー（ドレッシング・卵・ツナ等）',
+      groups: [
+        {
+          label: 'ドレッシング・オイル',
+          keys: ['goma_dress', 'caesar_dress', 'french_dress', 'nonoil_dress', 'olive_oil', 'mayo']
+        },
+        {
+          label: '具材・アクセント',
+          keys: ['onsen_egg', 'raw_egg', 'tuna_mayo', 'avocado', 'cheese', 'parmesan', 'ham', 'bacon', 'corn', 'crouton', 'fried_onion', 'mixed_nuts_10', 'katsuobushi', 'wakame', 'nori', 'sesame']
+        }
       ]
     },
     {
-      label: 'こってり・追い足し',
-      items: [
-        { key: 'tenkasu', name: '天かす', kcal: 55, p: 0.5, f: 4.5, c: 3.2, fiber: 0.1 },
-        { key: 'mayo', name: 'マヨ大さじ1', kcal: 80, p: 0.2, f: 8.6, c: 0.4, fiber: 0.0 },
-        { key: 'butter', name: '追いバター5g', kcal: 35, p: 0.0, f: 4.1, c: 0.0, fiber: 0.0 },
-        { key: 'sesame', name: 'ごま大さじ1', kcal: 54, p: 1.8, f: 4.9, c: 1.7, fiber: 1.1 },
-        { key: 'rayu', name: 'ラー油小さじ1', kcal: 38, p: 0.2, f: 3.9, c: 0.5, fiber: 0.1 },
-        { key: 'fried_onion', name: 'フライドオニオン', kcal: 55, p: 0.6, f: 4.2, c: 4.0, fiber: 0.6 },
-        { key: 'ginger_garlic', name: 'おろし生姜/にんにく', kcal: 5, p: 0.2, f: 0.0, c: 1.1, fiber: 0.2 }
+      id: 'yogurt',
+      label: '🥣 朝食・ボウル',
+      title: '🥣 ヨーグルト・朝食ボウル用トッピングトレー',
+      groups: [
+        {
+          label: '甘味・フルーツ・ナッツ',
+          keys: ['honey', 'maple_syrup', 'blueberry_jam', 'strawberry_jam', 'jam_half', 'banana_half', 'mixed_nuts_10', 'peanut_butter', 'nutella', 'tsubuan', 'condensed_milk', 'cinnamon', 'lakanto']
+        },
+        {
+          label: '食物繊維・パウダー',
+          keys: ['kinako', 'chiaseed', 'okara_pw', 'inulin', 'dextrin_5', 'psyllium', 'cocoa_pw', 'matcha_pw', 'aojiru', 'collagen', 'skim_milk']
+        }
       ]
     },
     {
-      label: 'パウダー・食物繊維',
-      items: [
-        { key: 'dextrin_5', name: '難消化性デキストリン5g', kcal: 7, p: 0.0, f: 0.0, c: 4.8, fiber: 4.3 },
-        { key: 'dextrin_10', name: '難消化性デキストリン10g', kcal: 14, p: 0.0, f: 0.0, c: 9.6, fiber: 8.5 },
-        { key: 'inulin', name: 'イヌリン5g', kcal: 10, p: 0.0, f: 0.0, c: 4.8, fiber: 4.5 },
-        { key: 'psyllium', name: 'サイリウム4g', kcal: 1, p: 0.0, f: 0.0, c: 3.6, fiber: 3.6 },
-        { key: 'okara_pw', name: 'おからパウダー6g', kcal: 20, p: 1.4, f: 0.8, c: 2.9, fiber: 2.7 },
-        { key: 'aojiru', name: '青汁粉末3g', kcal: 9, p: 0.5, f: 0.1, c: 2.1, fiber: 1.2 },
-        { key: 'collagen', name: 'コラーゲン5g', kcal: 18, p: 4.5, f: 0.0, c: 0.0, fiber: 0.0 },
-        { key: 'skim_milk', name: 'スキムミルク6g', kcal: 21, p: 2.1, f: 0.1, c: 3.1, fiber: 0.0 },
-        { key: 'kinako', name: 'きな粉7g', kcal: 31, p: 2.6, f: 1.7, c: 2.0, fiber: 1.3 },
-        { key: 'cocoa_pw', name: '純ココア6g', kcal: 19, p: 1.2, f: 1.3, c: 2.5, fiber: 1.4 },
-        { key: 'matcha_pw', name: '抹茶パウダー2g', kcal: 6, p: 0.6, f: 0.1, c: 0.8, fiber: 0.8 },
-        { key: 'chiaseed', name: 'チアシード10g', kcal: 49, p: 1.7, f: 3.1, c: 4.2, fiber: 3.4 },
-        { key: 'mct_pw', name: 'MCTパウダー5g', kcal: 35, p: 0.0, f: 3.5, c: 1.2, fiber: 0.3 }
+      id: 'dessert',
+      label: '🥞 甘い・デザート',
+      title: '🥞 スイーツ・パンケーキ用トッピングトレー',
+      groups: [
+        {
+          label: 'クリーム・シロップ・ソース',
+          keys: ['whipped_cream', 'maple_syrup', 'honey', 'choco_sauce', 'nutella', 'butter', 'condensed_milk', 'strawberry_jam', 'blueberry_jam', 'tsubuan', 'peanut_butter', 'banana_half', 'mixed_nuts_10', 'cinnamon', 'kinako', 'matcha_pw', 'cocoa_pw']
+        }
+      ]
+    },
+    {
+      id: 'drink',
+      label: '☕ ドリンク',
+      title: '☕ ドリンク用トッピングトレー（ミルク・甘味・パウダー等）',
+      groups: [
+        {
+          label: '割り足し・甘味',
+          keys: ['milk_50', 'lowfat_milk_50', 'soymilk_50', 'almond_milk_50', 'sugar_tsp2', 'honey', 'lakanto', 'condensed_milk', 'whipped_cream', 'choco_sauce', 'cinnamon']
+        },
+        {
+          label: '溶かすパウダー類',
+          keys: ['dextrin_5', 'dextrin_10', 'inulin', 'collagen', 'skim_milk', 'mct_pw', 'cocoa_pw', 'matcha_pw', 'aojiru', 'kinako', 'chiaseed']
+        }
+      ]
+    },
+    {
+      id: 'curry',
+      label: '🍛 カレー・洋食',
+      title: '🍛 カレー・洋食トッピングトレー（チーズ・卵・福神漬け等）',
+      groups: [
+        {
+          label: '定番トッピング',
+          keys: ['cheese', 'raw_egg', 'onsen_egg', 'fried_egg', 'fukujinzuke', 'bacon', 'ham', 'corn', 'butter', 'mayo', 'fried_onion', 'natto', 'avocado', 'parmesan']
+        }
+      ]
+    },
+    {
+      id: 'pasta',
+      label: '🍝 パスタ・ピザ',
+      title: '🍝 パスタ・ピザ用トッピングトレー（粉チーズ・オイル等）',
+      groups: [
+        {
+          label: '仕上げ・追加具材',
+          keys: ['parmesan', 'cheese', 'olive_oil', 'onsen_egg', 'egg_yolk', 'bacon', 'ham', 'avocado', 'nori', 'corn', 'mayo', 'fried_onion', 'rayu', 'butter']
+        }
+      ]
+    },
+    {
+      id: 'noodle',
+      label: '🍜 麺・丼・薬味',
+      title: '🍜 麺類・丼トッピングトレー（生卵・天かす・ねぎ等）',
+      groups: [
+        {
+          label: '卵・たんぱく質',
+          keys: ['raw_egg', 'egg_yolk', 'onsen_egg', 'ajitama', 'egg_white', 'chashu', 'natto', 'cheese', 'fried_egg']
+        },
+        {
+          label: '薬味・海藻・こってり追い足し',
+          keys: ['negi', 'tenkasu', 'wakame', 'nori', 'katsuobushi', 'oroshi', 'kimchi', 'tororo', 'menma', 'corn', 'takana', 'beni_shoga', 'umeboshi', 'sesame', 'rayu', 'butter', 'mayo', 'fried_onion', 'ginger_garlic']
+        }
+      ]
+    },
+    {
+      id: 'powder',
+      label: '🥄 パウダー',
+      title: '🥄 パウダー・食物繊維トッピングトレー',
+      groups: [
+        {
+          label: '食物繊維・健康・調理用パウダー',
+          keys: ['dextrin_5', 'dextrin_10', 'inulin', 'psyllium', 'okara_pw', 'aojiru', 'collagen', 'skim_milk', 'kinako', 'cocoa_pw', 'matcha_pw', 'chiaseed', 'mct_pw', 'cinnamon', 'lakanto']
+        }
       ]
     }
   ];
 
-  function resetExtraToppingUi() {
+  function detectToppingTrayContext(name) {
+    const nm = String(name || '');
+    if (!nm) return 'all';
+    if (/パンケーキ|ホットケーキ|フレンチトースト|ワッフル|クレープ|アイス|ソフトクリーム|プリン|ドーナツ|スポンジ|シフォン|カステラ|かき氷|スコーン|ケーキ/.test(nm)) {
+      return 'dessert';
+    }
+    if (
+      !/パン粉|フライパン|チャーハン|炒飯|パンナコッタ|カンパチ|アスパラ|パンプキン|パンダ/.test(nm) &&
+      /食パン|トースト|ブレッド|超熟|ダブルソフト|ロイヤルブレッド|ブランパン|低糖質パン|ロールパン|バターロール|塩パン|バゲット|フランスパン|クロワッサン|ベーグル|イングリッシュマフィン|コッペパン|ナン|カンパーニュ|ライ麦|全粒粉|フォカッチャ|ぶどうパン|レーズンパン|レーズンロール|サンドイッチ|サンド|ハンバーガー|ホットドッグ|パン/.test(nm)
+    ) {
+      return 'bread';
+    }
+    if (/パスタ|スパゲティ|スパゲッティ|ペペロンチーノ|カルボナーラ|ボロネーゼ|ミートソース|ナポリタン|たらこ|明太子パスタ|ジェノベーゼ|アラビアータ|ペスカトーレ|ペンネ|マカロニ|グラタン|ドリア|ピザ|マルゲリータ|クアトロ/.test(nm)) {
+      return 'pasta';
+    }
+    if (/カレー|ハヤシ|シチュー|ハッシュド|ビーフシチュー|オムライス|ハンバーグ|コロッケ|とんかつ|トンカツ|メンチ|唐揚げ|からあげ|エビフライ|チキン南蛮|ナゲット/.test(nm)) {
+      return 'curry';
+    }
+    if (/サラダ|キャベツ|レタス|ブロッコリー|温野菜|コールスロー|生野菜|トマト|きゅうり|冷奴|豆腐|蒸し鶏|サラダチキン/.test(nm)) {
+      return 'salad';
+    }
+    if (/ヨーグルト|グラノーラ|オートミール|ミューズリー|シリアル|コーンフレーク|フルグラ|アサイー/.test(nm)) {
+      return 'yogurt';
+    }
+    if (/コーヒー|珈琲|カフェ|ラテ|エスプレッソ|紅茶|ティー|ミルクティー|ココア|抹茶|チャイ|青汁|プロテイン|アーモンド効果|アーモンドミルク|豆乳|牛乳|ミルク|オーツミルク|スムージー|炭酸水/.test(nm)) {
+      return 'drink';
+    }
+    if (/ラーメン|らーめん|つけ麺|まぜそば|油そば|うどん|そば|蕎麦|そうめん|素麺|冷麦|焼そば|焼きそば|担々麺|タンメン|ちゃんぽん|フォー|春雨|丼|牛丼|豚丼|親子丼|カツ丼|天丼|海鮮丼|中華丼|麻婆丼|たまごかけ|卵かけ|TKG|納豆ごはん|納豆ご飯|お茶漬け|雑炊|おかゆ|お粥|お好み焼き|たこ焼き|もんじゃ|味噌汁|スープ|汁/.test(nm)) {
+      return 'noodle';
+    }
+    return 'all';
+  }
+
+  function getTabKeys(tab) {
+    const keys = [];
+    (tab.groups || []).forEach((g) => {
+      (g.keys || []).forEach((k) => {
+        if (!keys.includes(k)) keys.push(k);
+      });
+    });
+    return keys;
+  }
+
+  function resetExtraToppingUi(ctx, shouldOpen) {
     state.extraToppings = {};
+    state.extraToppingContext = ctx || 'all';
+    state.extraToppingTab = ctx && ctx !== 'all' ? ctx : 'bread';
     const box = $('extraToppingBox');
-    if (box) box.open = false;
+    if (box) box.open = Boolean(shouldOpen);
     renderExtraToppingUi();
   }
 
   function renderExtraToppingUi() {
     const wrap = $('extraToppingGroupsWrap');
+    const tabsEl = $('extraToppingTabs');
+    const trayEl = $('extraToppingTray');
+    const titleEl = $('extraToppingTitle');
     const selectedEl = $('extraToppingSelected');
     const badgeEl = $('extraToppingBadge');
     const clearBtn = $('btnExtraToppingClear');
     if (!wrap) return;
 
     const counts = state.extraToppings || {};
-    wrap.innerHTML = EXTRA_TOPPING_GROUPS.map(
-      (g) => `
+    const activeTabObj = TOPPING_TRAY_TABS.find((t) => t.id === state.extraToppingTab) || TOPPING_TRAY_TABS[0];
+    state.extraToppingTab = activeTabObj.id;
+
+    if (titleEl) {
+      const ctxTab = TOPPING_TRAY_TABS.find((t) => t.id === state.extraToppingContext);
+      titleEl.textContent = ctxTab
+        ? ctxTab.title
+        : '🍞 トッピングトレー（ヌテラ・バター・ジャム・生卵等）';
+    }
+
+    if (tabsEl) {
+      tabsEl.innerHTML = TOPPING_TRAY_TABS.map((t) => {
+        const isActive = t.id === activeTabObj.id;
+        const hasItems = getTabKeys(t).some((k) => (Number(counts[k]) || 0) > 0);
+        return `<button type="button" role="tab" aria-selected="${isActive ? 'true' : 'false'}" class="topping-tab-btn${isActive ? ' active' : ''}${hasItems ? ' has-items' : ''}" data-extra-top-tab="${t.id}">${escapeHtml(t.label)}</button>`;
+      }).join('');
+    }
+
+    wrap.innerHTML = activeTabObj.groups
+      .map(
+        (g) => `
       <div class="ramen-custom-group oden-group">
         <span class="extra-top-group-label">${escapeHtml(g.label)}</span>
         <div class="ramen-chip-row">
-          ${g.items
+          ${g.keys
+            .map((k) => EXTRA_TOPPING_ITEM_MAP[k])
+            .filter(Boolean)
             .map((it) => {
               const cnt = Number(counts[it.key]) || 0;
               return `
@@ -2293,21 +2516,50 @@
         </div>
       </div>
     `
-    ).join('');
+      )
+      .join('');
 
-    const picked = [];
+    const pickedItems = [];
     let totalPieces = 0;
     let totalKcal = 0;
-    EXTRA_TOPPING_GROUPS.forEach((g) => {
-      g.items.forEach((it) => {
-        const cnt = Number(counts[it.key]) || 0;
-        if (cnt > 0) {
-          picked.push(cnt > 1 ? `${it.name}×${cnt}` : it.name);
-          totalPieces += cnt;
-          totalKcal += it.kcal * cnt;
-        }
-      });
+    let totalP = 0;
+    let totalF = 0;
+    let totalC = 0;
+    let totalFiber = 0;
+    Object.keys(counts).forEach((k) => {
+      const it = EXTRA_TOPPING_ITEM_MAP[k];
+      const cnt = Number(counts[k]) || 0;
+      if (it && cnt > 0) {
+        pickedItems.push({ it, cnt });
+        totalPieces += cnt;
+        totalKcal += Math.round(it.kcal * cnt);
+        totalP += it.p * cnt;
+        totalF += it.f * cnt;
+        totalC += it.c * cnt;
+        totalFiber += it.fiber * cnt;
+      }
     });
+
+    if (trayEl) {
+      trayEl.classList.toggle('hidden', pickedItems.length === 0);
+      if (pickedItems.length > 0) {
+        const r1 = (n) => Math.round(n * 10) / 10;
+        trayEl.innerHTML =
+          pickedItems
+            .map(
+              ({ it, cnt }) => `
+              <span class="topping-tray-pill">
+                <span>${escapeHtml(it.name)}${cnt > 1 ? ` ×${cnt}` : ''}</span>
+                <button type="button" class="topping-tray-pill-btn" data-extra-top-add="${it.key}" aria-label="${escapeHtml(it.name)}を1つ増やす">＋</button>
+                <button type="button" class="topping-tray-pill-btn" data-extra-top-dec="${it.key}" aria-label="${escapeHtml(it.name)}を1つ減らす">－</button>
+              </span>`
+            )
+            .join('') +
+          `<div class="topping-tray-macros">トレー合計：+${totalKcal} kcal（P:${r1(totalP)}g / F:${r1(totalF)}g / C:${r1(totalC)}g / 食物繊維:${r1(totalFiber)}g）</div>`;
+      } else {
+        trayEl.innerHTML = '';
+      }
+    }
 
     if (badgeEl) {
       badgeEl.classList.toggle('hidden', totalPieces === 0);
@@ -2318,9 +2570,9 @@
     }
     if (selectedEl) {
       selectedEl.textContent =
-        picked.length > 0
-          ? `追加中：${picked.join('・')}（合計 +${totalKcal} kcal）`
-          : 'タップで追加（同じものを複数回タップで個数＋1）';
+        pickedItems.length > 0
+          ? `トレーに${totalPieces}品追加中（タブを切り替えて組み合わせ可能）`
+          : 'タップでトレーに追加（同じものを複数回タップで個数＋1）';
     }
   }
 
@@ -2651,28 +2903,27 @@
       });
     }
 
-    // 全食事共通: トッピング・ちょい足し反映
+    // 全食事共通: トッピング・ちょい足し反映（重複カウント防止のためユニークマップ参照）
     const extraCounts = state.extraToppings || {};
     const extraBreakdown = [];
-    EXTRA_TOPPING_GROUPS.forEach((g) => {
-      g.items.forEach((it) => {
-        const cnt = Number(extraCounts[it.key]) || 0;
-        if (cnt > 0) {
-          const subKcal = Math.round(it.kcal * cnt);
-          const subP = Math.round(it.p * cnt * 10) / 10;
-          const subF = Math.round(it.f * cnt * 10) / 10;
-          const subC = Math.round(it.c * cnt * 10) / 10;
-          const subFiber = Math.round(it.fiber * cnt * 10) / 10;
-          kcal += subKcal;
-          p += subP;
-          f += subF;
-          c += subC;
-          fiber += subFiber;
-          const lbl = cnt > 1 ? `${it.name}×${cnt}` : it.name;
-          tags.push(`＋${lbl}`);
-          extraBreakdown.push({ name: `トッピング ${lbl}`, kcal: subKcal, p: subP, f: subF, c: subC, fiber: subFiber });
-        }
-      });
+    Object.keys(extraCounts).forEach((key) => {
+      const it = EXTRA_TOPPING_ITEM_MAP[key];
+      const cnt = Number(extraCounts[key]) || 0;
+      if (it && cnt > 0) {
+        const subKcal = Math.round(it.kcal * cnt);
+        const subP = Math.round(it.p * cnt * 10) / 10;
+        const subF = Math.round(it.f * cnt * 10) / 10;
+        const subC = Math.round(it.c * cnt * 10) / 10;
+        const subFiber = Math.round(it.fiber * cnt * 10) / 10;
+        kcal += subKcal;
+        p += subP;
+        f += subF;
+        c += subC;
+        fiber += subFiber;
+        const lbl = cnt > 1 ? `${it.name}×${cnt}` : it.name;
+        tags.push(`＋${lbl}`);
+        extraBreakdown.push({ name: `トッピング ${lbl}`, kcal: subKcal, p: subP, f: subF, c: subC, fiber: subFiber });
+      }
     });
 
     $('draftKcal').value = Math.max(0, Math.round(kcal));
@@ -2812,7 +3063,10 @@
     const hideExtraToppingBox = showOdenCustom || showNabeCustom || showYakinikuCustom || showSushiCustom;
     const extraTopBox = $('extraToppingBox');
     if (extraTopBox) extraTopBox.classList.toggle('hidden', hideExtraToppingBox);
-    resetExtraToppingUi();
+    const toppingCtx = detectToppingTrayContext(data.name);
+    const autoOpenToppingTray =
+      !state.editingMealId && !hideExtraToppingBox && !showRamenCustom && !showRiceCustom && toppingCtx !== 'all';
+    resetExtraToppingUi(toppingCtx, autoOpenToppingTray);
 
     // バッジ & タイトル
     const badgeMap = {
@@ -2886,6 +3140,7 @@
     state.draftBaseItems = [];
     state.draftItems = [];
     state.extraToppings = {};
+    state.extraToppingContext = 'all';
     state.draftFromTray = false;
     state.odenCustomActive = false;
     state.nabeCustomActive = false;
@@ -3874,9 +4129,15 @@
       });
     }
 
-    // 全食事共通: トッピング・ちょい足し追加
+    // 全食事共通・自動切替: トッピングトレー操作
     if ($('extraToppingBox')) {
       $('extraToppingBox').addEventListener('click', (e) => {
+        const tabBtn = e.target.closest('[data-extra-top-tab]');
+        if (tabBtn) {
+          state.extraToppingTab = tabBtn.dataset.extraTopTab;
+          renderExtraToppingUi();
+          return;
+        }
         const clearBtn = e.target.closest('#btnExtraToppingClear');
         if (clearBtn) {
           state.extraToppings = {};

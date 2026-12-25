@@ -777,15 +777,21 @@
                 </div>
               </div>
 
-              <!-- 全食事共通: トッピング・ちょい足し追加パネル -->
+              <!-- 全食事共通・自動切替: トッピングトレー -->
               <details class="extra-topping-box" id="extraToppingBox">
                 <summary class="extra-topping-summary">
-                  <span class="extra-topping-title">🥚 トッピング・ちょい足しを追加（生卵・パウダー・ねぎ等）</span>
+                  <span class="extra-topping-title" id="extraToppingTitle">🍞 トッピングトレー（ヌテラ・バター・ジャム・生卵等）</span>
                   <span class="extra-topping-badge hidden" id="extraToppingBadge">0品</span>
                 </summary>
                 <div class="extra-topping-body">
+                  <div class="topping-tray-tabs" id="extraToppingTabs" role="tablist" aria-label="トッピングカテゴリ">
+                    <!-- JSでカテゴリタブをレンダリング -->
+                  </div>
+                  <div class="topping-tray-picked hidden" id="extraToppingTray">
+                    <!-- JSで選択中トッピングのトレー表示をレンダリング -->
+                  </div>
                   <div class="extra-topping-bar">
-                    <span class="extra-topping-selected" id="extraToppingSelected">タップで追加（同じものを複数回タップで個数＋1）</span>
+                    <span class="extra-topping-selected" id="extraToppingSelected">タップでトレーに追加（同じものを複数回タップで個数＋1）</span>
                     <button type="button" class="text-btn hidden" id="btnExtraToppingClear">クリア</button>
                   </div>
                   <div class="oden-groups-wrap" id="extraToppingGroupsWrap">

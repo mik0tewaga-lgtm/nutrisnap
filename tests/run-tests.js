@@ -468,6 +468,28 @@ test('parseTextLocally: アーモンド効果・R-1・LG21・PA-3・ヤクルト
   assert.equal(meneki.kcal, 22);
 });
 
+test('parseTextLocally: ヌテラ・ピーナッツバター・ジャム・ドレッシング等の収録とパン合算', () => {
+  assert.ok(NS.FOOD_DB.length >= 1000, `Expected >=1000 FOOD_DB items, got ${NS.FOOD_DB.length}`);
+
+  const nutella = NS.AIService.parseTextLocally('ヌテラ');
+  assert.equal(nutella.mode, 'local-db');
+  assert.equal(nutella.items.length, 1);
+  assert.equal(nutella.kcal, 81);
+
+  const toastCombo = NS.AIService.parseTextLocally('食パンにヌテラとバター');
+  assert.equal(toastCombo.mode, 'local-db');
+  assert.ok(toastCombo.items.length >= 2, `Expected >=2 items for 食パンにヌテラとバター, got ${toastCombo.items.map((i) => i.name).join(' / ')}`);
+  assert.ok(toastCombo.items.some((i) => i.name.includes('ヌテラ')));
+
+  const saladDress = NS.AIService.parseTextLocally('シーザードレッシング');
+  assert.equal(saladDress.mode, 'local-db');
+  assert.equal(saladDress.kcal, 58);
+
+  const an = NS.AIService.parseTextLocally('つぶあん');
+  assert.equal(an.mode, 'local-db');
+  assert.equal(an.kcal, 72);
+});
+
 test('parseTextLocally: 未登録料理は標準推定フォールバックを返すこと', () => {
   const unknown = NS.AIService.parseTextLocally('宇宙人スペシャル謎定食XYZ');
   assert.equal(unknown.mode, 'local-estimate');
