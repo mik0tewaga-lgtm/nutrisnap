@@ -4376,7 +4376,7 @@ html, body {
     bottom: 68px;
   }
 
-  /* モバイルタブ表示制御（上部スティッキーバー：右下バッジと重ならない） */
+  /* モバイルタブ表示制御（上部スティッキーバー：右下バッジと重ならない・スワイプ切替対応） */
   .mobile-bottom-nav {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
@@ -4388,6 +4388,9 @@ html, body {
     border-bottom: 1px solid var(--border);
     box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
     padding: 4px 4px 0;
+    touch-action: pan-y;
+    user-select: none;
+    -webkit-user-select: none;
   }
 
   .mobile-nav-btn {
@@ -4402,14 +4405,86 @@ html, body {
     flex-direction: column;
     align-items: center;
     gap: 2px;
-    padding: 6px 0 7px;
+    padding: 6px 0 8px;
     cursor: pointer;
-    transition: color 0.15s, border-color 0.15s;
+    transition: color 0.15s;
+    -webkit-tap-highlight-color: transparent;
   }
 
   .mobile-nav-btn.active {
     color: var(--primary-dark);
-    border-bottom-color: var(--primary);
+  }
+
+  .mobile-nav-indicator {
+    position: absolute;
+    left: 4px;
+    bottom: 0;
+    width: calc((100% - 8px) / 4);
+    height: 2.5px;
+    border-radius: 999px 999px 0 0;
+    background: var(--primary);
+    pointer-events: none;
+    transform: translateX(0%);
+    transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+    will-change: transform;
+  }
+
+  .mobile-bottom-nav.is-swiping .mobile-nav-indicator {
+    transition: none;
+  }
+
+  .main-container {
+    overflow-x: clip;
+    will-change: transform;
+  }
+
+  .main-container.is-swiping {
+    transition: none;
+  }
+
+  .main-container.swipe-settle {
+    transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .main-container.tab-enter-next {
+    animation: mobileTabEnterNext 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .main-container.tab-enter-prev {
+    animation: mobileTabEnterPrev 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  @keyframes mobileTabEnterNext {
+    from {
+      opacity: 0.65;
+      transform: translateX(22px);
+    }
+    to {
+      opacity: 1;
+      transform: translateX(0);
+    }
+  }
+
+  @keyframes mobileTabEnterPrev {
+    from {
+      opacity: 0.65;
+      transform: translateX(-22px);
+    }
+    to {
+      opacity: 1;
+      transform: translateX(0);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .mobile-nav-indicator,
+    .main-container.swipe-settle {
+      transition: none;
+    }
+    .main-container.tab-enter-next,
+    .main-container.tab-enter-prev {
+      animation: none;
+    }
   }
 
   body.mobile-tab-home [data-mobile-tab]:not([data-mobile-tab="home"]) {

@@ -3286,8 +3286,21 @@
     }
   }
 
-  function setMobileTab(tab) {
+  const MOBILE_TAB_ORDER = ['home', 'log', 'recommend', 'stats'];
+
+  function updateMobileNavIndicator(progressIndex) {
+    const indicator = $('mobileNavIndicator');
+    if (!indicator) return;
+    indicator.style.transform = `translateX(${progressIndex * 100}%)`;
+  }
+
+  function setMobileTab(tab, opts) {
+    if (!MOBILE_TAB_ORDER.includes(tab)) return;
+    const o = opts || {};
+    const prevIdx = MOBILE_TAB_ORDER.indexOf(state.mobileTab);
+    const nextIdx = MOBILE_TAB_ORDER.indexOf(tab);
     state.mobileTab = tab;
+
     document.body.classList.remove(
       'mobile-tab-home',
       'mobile-tab-log',
@@ -3296,9 +3309,238 @@
     );
     document.body.classList.add(`mobile-tab-${tab}`);
     document.querySelectorAll('.mobile-nav-btn').forEach((btn) => {
-      btn.classList.toggle('active', btn.dataset.tab === tab);
+      const isActive = btn.dataset.tab === tab;
+      btn.classList.toggle('active', isActive);
+      btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
     });
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    updateMobileNavIndicator(nextIdx);
+
+    const mainEl = document.querySelector('.main-container');
+    if (mainEl && !o.silent && prevIdx !== -1 && prevIdx !== nextIdx && window.innerWidth <= 640) {
+      mainEl.classList.remove('is-swiping', 'swipe-settle', 'tab-enter-next', 'tab-enter-prev');
+      mainEl.style.transform = '';
+      // reflow して再トリガー
+      void mainEl.offsetWidth;
+      mainEl.classList.add(nextIdx > prevIdx ? 'tab-enter-next' : 'tab-enter-prev');
+      mainEl.addEventListener(
+        'animationend',
+        () => mainEl.classList.remove('tab-enter-next', 'tab-enter-prev'),
+        { once: true }
+      );
+    }
+
+    if (!o.keepScroll && window.scrollY > 12) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }
+
+  function isInsideHorizontalScrollable(el, stopEl) {
+    let cur = el;
+    while (cur && cur !== stopEl && cur !== document.body) {
+      const style = window.getComputedStyle(cur);
+      const ovx = style.overflowX;
+      if ((ovx === 'auto' || ovx === 'scroll') && cur.scrollWidth > cur.clientWidth + 2) {
+        return true;
+      }
+      cur = cur.parentElement;
+    }
+    return false;
+  }
+
+  function bindMobileTabSwipe() {
+    const mainEl = document.querySelector('.main-container');
+    const navEl = $('mobileTopNav');
+    if (!mainEl && !navEl) return;
+
+    const isMobileViewport = () => window.innerWidth <= 640;
+    const isAnyModalOpen = () => Boolean(document.querySelector('.modal-backdrop:not(.hidden)'));
+
+    // 1) 上部タブバー自体の指スライド切替（タブ上を左右に滑らせて直接ページ移動）
+    if (navEl) {
+      let navStartX = 0;
+      let navStartY = 0;
+      let navDragging = false;
+      let suppressNextNavClick = false;
+      let navTargetIdx = 0;
+
+      navEl.addEventListener(
+        'touchstart',
+        (e) => {
+          if (!isMobileViewport() || e.touches.length !== 1) return;
+          navStartX = e.touches[0].clientX;
+          navStartY = e.touches[0].clientY;
+          navDragging = false;
+          navTargetIdx = MOBILE_TAB_ORDER.indexOf(state.mobileTab);
+        },
+        { passive: true }
+      );
+
+      navEl.addEventListener(
+        'touchmove',
+        (e) => {
+          if (!isMobileViewport() || e.touches.length !== 1) return;
+          const x = e.touches[0].clientX;
+          const y = e.touches[0].clientY;
+          const dx = x - navStartX;
+          const dy = y - navStartY;
+          if (!navDragging) {
+            if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
+            if (Math.abs(dx) <= Math.abs(dy) * 1.1) return;
+            navDragging = true;
+            navEl.classList.add('is-swiping');
+          }
+          e.preventDefault();
+          const rect = navEl.getBoundingClientRect();
+          const innerW = Math.max(rect.width - 8, 1);
+          const tabW = innerW / MOBILE_TAB_ORDER.length;
+          const relX = x - (rect.left + 4);
+          const clampedProgress = Math.max(0, Math.min(MOBILE_TAB_ORDER.length - 1, relX / tabW - 0.5));
+          updateMobileNavIndicator(clampedProgress);
+          navTargetIdx = Math.max(0, Math.min(MOBILE_TAB_ORDER.length - 1, Math.floor(relX / tabW)));
+        },
+        { passive: false }
+      );
+
+      const finishNavDrag = () => {
+        if (!navDragging) return;
+        navDragging = false;
+        navEl.classList.remove('is-swiping');
+        suppressNextNavClick = true;
+        setTimeout(() => {
+          suppressNextNavClick = false;
+        }, 250);
+        const nextTab = MOBILE_TAB_ORDER[navTargetIdx];
+        if (nextTab && nextTab !== state.mobileTab) {
+          setMobileTab(nextTab);
+        } else {
+          updateMobileNavIndicator(MOBILE_TAB_ORDER.indexOf(state.mobileTab));
+        }
+      };
+
+      navEl.addEventListener('touchend', finishNavDrag, { passive: true });
+      navEl.addEventListener('touchcancel', finishNavDrag, { passive: true });
+      navEl.addEventListener(
+        'click',
+        (e) => {
+          if (suppressNextNavClick) {
+            e.preventDefault();
+            e.stopPropagation();
+            suppressNextNavClick = false;
+          }
+        },
+        true
+      );
+    }
+
+    // 2) コンテンツ領域の左右スワイプでページ切替
+    if (mainEl) {
+      let startX = 0;
+      let startY = 0;
+      let startTime = 0;
+      let locked = false;
+      let ignored = false;
+      let lastDx = 0;
+
+      mainEl.addEventListener(
+        'touchstart',
+        (e) => {
+          if (!isMobileViewport() || e.touches.length !== 1 || isAnyModalOpen()) {
+            ignored = true;
+            return;
+          }
+          const target = e.target;
+          if (
+            target &&
+            (target.closest('input, textarea, select, [contenteditable="true"], .no-swipe') ||
+              isInsideHorizontalScrollable(target, mainEl))
+          ) {
+            ignored = true;
+            return;
+          }
+          ignored = false;
+          locked = false;
+          lastDx = 0;
+          startX = e.touches[0].clientX;
+          startY = e.touches[0].clientY;
+          startTime = Date.now();
+          mainEl.classList.remove('swipe-settle', 'tab-enter-next', 'tab-enter-prev');
+        },
+        { passive: true }
+      );
+
+      mainEl.addEventListener(
+        'touchmove',
+        (e) => {
+          if (ignored || !isMobileViewport() || e.touches.length !== 1) return;
+          const dx = e.touches[0].clientX - startX;
+          const dy = e.touches[0].clientY - startY;
+
+          if (!locked) {
+            if (Math.abs(dx) < 14 && Math.abs(dy) < 14) return;
+            if (Math.abs(dx) <= Math.abs(dy) * 1.3) {
+              ignored = true;
+              return;
+            }
+            locked = true;
+            mainEl.classList.add('is-swiping');
+            if (navEl) navEl.classList.add('is-swiping');
+          }
+
+          e.preventDefault();
+          lastDx = dx;
+          const curIdx = MOBILE_TAB_ORDER.indexOf(state.mobileTab);
+          const atStart = curIdx === 0 && dx > 0;
+          const atEnd = curIdx === MOBILE_TAB_ORDER.length - 1 && dx < 0;
+          const factor = atStart || atEnd ? 0.1 : 0.28;
+          mainEl.style.transform = `translateX(${Math.round(dx * factor)}px)`;
+
+          const width = Math.max(mainEl.getBoundingClientRect().width, 240);
+          const deltaProgress = atStart || atEnd ? (dx / width) * 0.25 : dx / width;
+          const progress = Math.max(-0.18, Math.min(MOBILE_TAB_ORDER.length - 0.82, curIdx - deltaProgress));
+          updateMobileNavIndicator(progress);
+        },
+        { passive: false }
+      );
+
+      const finishMainSwipe = () => {
+        if (ignored || !locked) {
+          ignored = false;
+          locked = false;
+          return;
+        }
+        const elapsed = Math.max(Date.now() - startTime, 1);
+        const velocity = Math.abs(lastDx) / elapsed;
+        const curIdx = MOBILE_TAB_ORDER.indexOf(state.mobileTab);
+        const shouldSwitch = Math.abs(lastDx) >= 56 || (Math.abs(lastDx) >= 32 && velocity >= 0.35);
+
+        mainEl.classList.remove('is-swiping');
+        if (navEl) navEl.classList.remove('is-swiping');
+
+        let nextIdx = curIdx;
+        if (shouldSwitch) {
+          if (lastDx < 0 && curIdx < MOBILE_TAB_ORDER.length - 1) nextIdx = curIdx + 1;
+          else if (lastDx > 0 && curIdx > 0) nextIdx = curIdx - 1;
+        }
+
+        if (nextIdx !== curIdx) {
+          mainEl.style.transform = '';
+          setMobileTab(MOBILE_TAB_ORDER[nextIdx]);
+        } else {
+          mainEl.classList.add('swipe-settle');
+          mainEl.style.transform = 'translateX(0px)';
+          updateMobileNavIndicator(curIdx);
+          setTimeout(() => {
+            mainEl.classList.remove('swipe-settle');
+            mainEl.style.transform = '';
+          }, 220);
+        }
+        locked = false;
+        lastDx = 0;
+      };
+
+      mainEl.addEventListener('touchend', finishMainSwipe, { passive: true });
+      mainEl.addEventListener('touchcancel', finishMainSwipe, { passive: true });
+    }
   }
 
   function openGoalModal() {
@@ -4788,10 +5030,11 @@
     if ($('weightChart')) $('weightChart').addEventListener('click', handleWeightDateSelect);
     if ($('weightRecentList')) $('weightRecentList').addEventListener('click', handleWeightDateSelect);
 
-    // モバイル下部ナビ
+    // モバイル上部ナビ（タップ＋左右スワイプ／スライド切替）
     document.querySelectorAll('.mobile-nav-btn').forEach((btn) => {
       btn.addEventListener('click', () => setMobileTab(btn.dataset.tab));
     });
+    bindMobileTabSwipe();
 
     // 目標設定モーダル
     $('btnGoalModal').addEventListener('click', openGoalModal);
