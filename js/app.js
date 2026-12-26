@@ -966,32 +966,49 @@
       ? `平均 ${avgKcal.toLocaleString()} kcal / 日（目標 ${targetKcal.toLocaleString()} kcal）`
       : '過去7日間の記録がここに表示されます';
 
-    const maxScale = Math.max(targetKcal * 1.2, ...daysData.map((d) => d.kcal), 1500);
-    const targetBottomPct = Math.min(92, Math.round((targetKcal / maxScale) * 100));
+    const maxVal = Math.max(0, ...daysData.map((d) => d.kcal));
+    const maxScale = Math.max(targetKcal * 1.15, maxVal * 1.06, 1500);
+    const toPct = (val) => Math.round((val / maxScale) * 10000) / 100;
+    const targetBottomPct = toPct(targetKcal);
+
+    const barsHtml = daysData
+      .map((d) => {
+        const hPct = d.kcal > 0 ? Math.max(2, toPct(d.kcal)) : 0;
+        const isOver = d.kcal > targetKcal * 1.03;
+        const isSelected = d.dateStr === state.selectedDate;
+        const tip = d.burnedKcal > 0
+          ? `${d.dateStr}: 食事 ${d.mealKcal} − 運動 ${d.burnedKcal} ＝ 実質 ${d.kcal} kcal`
+          : `${d.dateStr}: ${d.kcal} kcal`;
+        const valStyle = d.kcal > 0 ? ` style="bottom: calc(${hPct}% + 5px);"` : '';
+        const barStyle = d.kcal > 0 ? ` style="height: ${hPct}%;"` : ' style="height: 4px;"';
+        return `
+          <div class="chart-col ${isSelected ? 'selected' : ''}" data-chart-date="${d.dateStr}" title="${tip}">
+            ${d.kcal > 0 ? `<span class="chart-val"${valStyle}>${d.kcal}</span>` : ''}
+            <div class="chart-bar ${d.kcal > 0 ? 'has-val' : ''} ${isOver ? 'over' : ''} ${isSelected ? 'selected' : ''}"${barStyle}></div>
+          </div>
+        `;
+      })
+      .join('');
+
+    const daysHtml = daysData
+      .map((d) => {
+        const isSelected = d.dateStr === state.selectedDate;
+        return `<button type="button" class="chart-day ${isSelected ? 'selected' : ''}" data-chart-date="${d.dateStr}">${d.label}</button>`;
+      })
+      .join('');
 
     $('weeklyChart').innerHTML = `
-      <div class="chart-target-line" style="bottom: calc(${targetBottomPct}% * 0.78 + 24px);">
-        <span class="chart-target-label">目標 ${targetKcal}</span>
+      <div class="chart-plot-area">
+        ${
+          targetKcal > 0
+            ? `<div class="chart-target-line" style="bottom: ${targetBottomPct}%;">
+                 <span class="chart-target-label">目標 ${targetKcal}</span>
+               </div>`
+            : ''
+        }
+        <div class="chart-bars-row">${barsHtml}</div>
       </div>
-      ${daysData
-        .map((d) => {
-          const hPct = d.kcal > 0 ? Math.max(6, Math.round((d.kcal / maxScale) * 100)) : 2;
-          const isOver = d.kcal > targetKcal * 1.03;
-          const isSelected = d.dateStr === state.selectedDate;
-          const tip = d.burnedKcal > 0
-            ? `${d.dateStr}: 食事 ${d.mealKcal} − 運動 ${d.burnedKcal} ＝ 実質 ${d.kcal} kcal`
-            : `${d.dateStr}: ${d.kcal} kcal`;
-          return `
-            <div class="chart-col ${isSelected ? 'selected' : ''}" data-chart-date="${d.dateStr}" title="${tip}">
-              <div class="chart-bar-wrap">
-                <span class="chart-val">${d.kcal > 0 ? d.kcal : ''}</span>
-                <div class="chart-bar ${d.kcal > 0 ? 'has-val' : ''} ${isOver ? 'over' : ''} ${isSelected ? 'selected' : ''}" style="height: ${hPct}%"></div>
-              </div>
-              <span class="chart-day">${d.label}</span>
-            </div>
-          `;
-        })
-        .join('')}
+      <div class="chart-days-row">${daysHtml}</div>
     `;
   }
 
