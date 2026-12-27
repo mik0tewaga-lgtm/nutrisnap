@@ -560,6 +560,37 @@ test('parseTextLocally: 野菜・果物・スムージー・ジュースの大�
   assert.equal(kagomeTomato.kcal, 42);
 });
 
+test('parseTextLocally: 各社塩焼きそば（カップ・チルド・PB・コンビニ）の収録と認識', () => {
+  assert.ok(NS.FOOD_DB.length >= 1250, `Expected >=1250 FOOD_DB items, got ${NS.FOOD_DB.length}`);
+
+  const gotsumori = NS.AIService.parseTextLocally('ごつ盛り 塩焼そば');
+  assert.equal(gotsumori.mode, 'local-db');
+  assert.equal(gotsumori.kcal, 734);
+
+  const oreno = NS.AIService.parseTextLocally('俺の塩');
+  assert.equal(oreno.mode, 'local-db');
+  assert.equal(oreno.kcal, 507);
+
+  const ippei = NS.AIService.parseTextLocally('一平ちゃん 塩だれ');
+  assert.equal(ippei.mode, 'local-db');
+  assert.equal(ippei.kcal, 615);
+
+  const peyoung = NS.AIService.parseTextLocally('ペヤング 塩やきそば');
+  assert.equal(peyoung.mode, 'local-db');
+  assert.equal(peyoung.kcal, 551);
+
+  const sapporo = NS.AIService.parseTextLocally('サッポロ一番 塩カルビ味焼そば');
+  assert.equal(sapporo.mode, 'local-db');
+  assert.equal(sapporo.kcal, 553);
+
+  const chilled = NS.AIService.parseTextLocally('マルちゃん焼そば 塩');
+  assert.equal(chilled.mode, 'local-db');
+  assert.equal(chilled.kcal, 271);
+
+  assert.equal(NS.CustomMenus.detectToppingTrayContext('ペヤング 塩やきそば'), 'noodle');
+  assert.equal(NS.CustomMenus.detectToppingTrayContext('マルちゃん ごつ盛り 塩焼そば（156g）'), 'noodle');
+});
+
 test('parseTextLocally: 未登録料理は標準推定フォールバックを返すこと', () => {
   const unknown = NS.AIService.parseTextLocally('宇宙人スペシャル謎定食XYZ');
   assert.equal(unknown.mode, 'local-estimate');
