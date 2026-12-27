@@ -68,7 +68,8 @@ function loadNutriSnapSandbox() {
     'js/nutrition.js',
     'js/storage.js',
     'js/productSearch.js',
-    'js/aiService.js'
+    'js/aiService.js',
+    'js/customMenus.js'
   ];
 
   for (const rel of files) {
@@ -490,6 +491,75 @@ test('parseTextLocally: ヌテラ・ピーナッツバター・ジャム・ド�
   assert.equal(an.kcal, 72);
 });
 
+test('parseTextLocally: 焼き魚・刺身（ウマヅラハギ・のどぐろ・メヒカリ・ホヤ等）の大量収録と認識', () => {
+  assert.ok(NS.FOOD_DB.length >= 1100, `Expected >=1100 FOOD_DB items, got ${NS.FOOD_DB.length}`);
+
+  const umazura = NS.AIService.parseTextLocally('ウマヅラハギの刺身');
+  assert.equal(umazura.mode, 'local-db');
+  assert.equal(umazura.items.length, 1);
+  assert.equal(umazura.kcal, 52);
+
+  const umazuraKimo = NS.AIService.parseTextLocally('ウマヅラハギ肝醤油');
+  assert.equal(umazuraKimo.mode, 'local-db');
+  assert.equal(umazuraKimo.kcal, 126);
+
+  const umazuraYaki = NS.AIService.parseTextLocally('ウマヅラハギ塩焼き');
+  assert.equal(umazuraYaki.mode, 'local-db');
+  assert.equal(umazuraYaki.kcal, 74);
+
+  const nodoguro = NS.AIService.parseTextLocally('のどぐろ塩焼き');
+  assert.equal(nodoguro.mode, 'local-db');
+  assert.equal(nodoguro.kcal, 214);
+
+  const mehikari = NS.AIService.parseTextLocally('メヒカリ');
+  assert.equal(mehikari.mode, 'local-db');
+  assert.equal(mehikari.kcal, 126);
+
+  const hoya = NS.AIService.parseTextLocally('ホヤ刺身');
+  assert.equal(hoya.mode, 'local-db');
+  assert.equal(hoya.kcal, 28);
+
+  const manbo = NS.AIService.parseTextLocally('マンボウ刺身');
+  assert.equal(manbo.mode, 'local-db');
+  assert.equal(manbo.kcal, 38);
+});
+
+test('parseTextLocally: 野菜・果物・スムージー・ジュースの大量収録と認識', () => {
+  assert.ok(NS.FOOD_DB.length >= 1200, `Expected >=1200 FOOD_DB items, got ${NS.FOOD_DB.length}`);
+
+  const broc = NS.AIService.parseTextLocally('ブロッコリー');
+  assert.equal(broc.mode, 'local-db');
+  assert.equal(broc.kcal, 30);
+
+  const kikuimo = NS.AIService.parseTextLocally('菊芋');
+  assert.equal(kikuimo.mode, 'local-db');
+  assert.equal(kikuimo.kcal, 35);
+
+  const goldKiwi = NS.AIService.parseTextLocally('ゴールドキウイ');
+  assert.equal(goldKiwi.mode, 'local-db');
+  assert.equal(goldKiwi.kcal, 59);
+
+  const fig = NS.AIService.parseTextLocally('いちじく');
+  assert.equal(fig.mode, 'local-db');
+  assert.equal(fig.kcal, 46);
+
+  const dragon = NS.AIService.parseTextLocally('ドラゴンフルーツ');
+  assert.equal(dragon.mode, 'local-db');
+  assert.equal(dragon.kcal, 60);
+
+  const greenSm = NS.AIService.parseTextLocally('グリーンスムージー');
+  assert.equal(greenSm.mode, 'local-db');
+  assert.ok(greenSm.kcal >= 80 && greenSm.kcal <= 120);
+
+  const bananaSoy = NS.AIService.parseTextLocally('バナナ豆乳スムージー');
+  assert.equal(bananaSoy.mode, 'local-db');
+  assert.equal(bananaSoy.kcal, 148);
+
+  const kagomeTomato = NS.AIService.parseTextLocally('カゴメ トマトジュース');
+  assert.equal(kagomeTomato.mode, 'local-db');
+  assert.equal(kagomeTomato.kcal, 42);
+});
+
 test('parseTextLocally: 未登録料理は標準推定フォールバックを返すこと', () => {
   const unknown = NS.AIService.parseTextLocally('宇宙人スペシャル謎定食XYZ');
   assert.equal(unknown.mode, 'local-estimate');
@@ -584,6 +654,47 @@ test('sw.js の CACHE_NAME 定義と APP_SHELL 内アセットの実在確認', 
     const target = path.join(ROOT_DIR, rel.replace(/^\.\//, ''));
     assert.ok(fs.existsSync(target), `APP_SHELL asset missing: ${rel}`);
   }
+});
+
+// =========================================================
+// 7. customMenus.js 整合性 & FOOD_DB 完全重複名チェック
+// =========================================================
+console.log('\n[7] customMenus.js & DB重複検証');
+
+test('FOOD_DB に完全一致する重複食品名が0件であること', () => {
+  const seen = new Map();
+  const dups = [];
+  for (const item of NS.FOOD_DB) {
+    const key = item.name.replace(/\s+/g, '').toLowerCase();
+    if (seen.has(key)) dups.push(`${seen.get(key)} == ${item.id} (${item.name})`);
+    else seen.set(key, item.id);
+  }
+  assert.deepEqual(dups, [], `Exact duplicate food names found: ${dups.join('; ')}`);
+});
+
+test('customMenus.js のトッピングトレーキー整合性と料理別コンテキスト自動判定', () => {
+  const cm = NS.CustomMenus;
+  assert.ok(cm && Array.isArray(cm.EXTRA_TOPPING_ITEMS) && Array.isArray(cm.TOPPING_TRAY_TABS));
+
+  const seenKeys = new Set();
+  for (const it of cm.EXTRA_TOPPING_ITEMS) {
+    assert.ok(!seenKeys.has(it.key), `Duplicate topping key: ${it.key}`);
+    seenKeys.add(it.key);
+  }
+  for (const tab of cm.TOPPING_TRAY_TABS) {
+    for (const key of cm.getTabKeys(tab)) {
+      assert.ok(cm.EXTRA_TOPPING_ITEM_MAP[key], `Missing topping key ${key} in tab ${tab.id}`);
+    }
+  }
+
+  assert.equal(cm.detectToppingTrayContext('食パン（6枚切り1枚・トースト）'), 'bread');
+  assert.equal(cm.detectToppingTrayContext('グリーンスムージー（小松菜・バナナ・りんご 250ml）'), 'drink');
+  assert.equal(cm.detectToppingTrayContext('カゴメ トマトジュース 食塩無添加（200ml）'), 'drink');
+  assert.equal(cm.detectToppingTrayContext('カゴメ 野菜生活100 ベリーサラダ（200ml）'), 'drink');
+  assert.equal(cm.detectToppingTrayContext('ブロッコリー（茹で・100g・約5房）'), 'salad');
+  assert.equal(cm.detectToppingTrayContext('プレーンヨーグルト（100g）'), 'yogurt');
+  assert.equal(cm.detectToppingTrayContext('カンパチの刺身（6切れ・80g）'), 'all');
+  assert.equal(cm.detectToppingTrayContext('ウマヅラハギの刺身・薄造り（1皿・60g）'), 'all');
 });
 
 // 結果サマリー

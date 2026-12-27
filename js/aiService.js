@@ -244,6 +244,27 @@ window.NutriSnap = window.NutriSnap || {};
     return [segment];
   }
 
+  let cachedDbEntries = null;
+  let cachedDbRef = null;
+  let cachedDbLen = -1;
+
+  function getCachedDbEntries() {
+    if (cachedDbEntries && cachedDbRef === NS.FOOD_DB && cachedDbLen === NS.FOOD_DB.length) {
+      return cachedDbEntries;
+    }
+    cachedDbRef = NS.FOOD_DB;
+    cachedDbLen = NS.FOOD_DB.length;
+    // 長いキーワードから優先マッチするように一度だけ正規化＆ソートしてキャッシュ
+    cachedDbEntries = NS.FOOD_DB.map((food) => {
+      const rawKeywords = [food.name.split('（')[0], food.name, ...(food.aliases || [])].filter(Boolean);
+      const normKeywords = Array.from(new Set(rawKeywords.map((kw) => normalizeForMatch(kw)).filter(Boolean))).sort(
+        (a, b) => b.length - a.length
+      );
+      return { food, normKeywords };
+    });
+    return cachedDbEntries;
+  }
+
   /**
    * ローカル食品DBを使った自然文パーサー
    */
@@ -251,14 +272,7 @@ window.NutriSnap = window.NutriSnap || {};
     const raw = (inputText || '').trim();
     if (!raw) return null;
 
-    // 長いキーワードから優先マッチするように準備
-    const dbEntries = NS.FOOD_DB.map((food) => {
-      const rawKeywords = [food.name.split('（')[0], food.name, ...(food.aliases || [])].filter(Boolean);
-      const normKeywords = Array.from(new Set(rawKeywords.map((kw) => normalizeForMatch(kw)).filter(Boolean))).sort(
-        (a, b) => b.length - a.length
-      );
-      return { food, normKeywords };
-    });
+    const dbEntries = getCachedDbEntries();
 
     // 句読点・改行・＋・／でまず分割し、スペース区切りは単一商品名として強一致するなら保持する
     const qtyOnlyRe = /^(?:(?:\d+(?:\.\d+)?)\s*(?:個|粒|本|杯|枚|切れ|パック|皿|貫|人前|丁|缶|つ|袋|玉|尾|カップ|膳|合)|[×xX*]\s*\d+(?:\.\d+)?|半分|ハーフ|少なめ|大盛)$/;
